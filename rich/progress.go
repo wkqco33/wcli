@@ -142,7 +142,9 @@ func (p *ProgressBar) Fprint(w io.Writer, current int) {
 	Fprintln(w, "%s", p.Render(current))
 }
 
-// Print os.Stdout에 진행 상황을 출력합니다.
+// Print os.Stderr에 진행 상황을 출력합니다.
+// clig.dev 관례에 따라 진행 표시는 stderr로 출력됩니다(리다이렉트 시 stdout 오염 방지).
+// 임의의 writer로 보내려면 Fprint(w, current)를 사용하세요.
 func (p *ProgressBar) Print(current int) {
-	p.Fprint(os.Stdout, current)
+	p.Fprint(os.Stderr, current)
 }

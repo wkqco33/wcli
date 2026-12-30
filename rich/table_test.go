@@ -9,6 +9,7 @@ import (
 )
 
 func TestTable_Render(t *testing.T) {
+	t.Parallel()
 	t.Run("기본 테이블 출력", func(t *testing.T) {
 		var buf strings.Builder
 		tbl := rich.NewTable("이름", "나이", "직업")
@@ -132,6 +133,7 @@ func TestTable_TruncationWidthAlignment(t *testing.T) {
 }
 
 func TestTable_AlignRight(t *testing.T) {
+	t.Parallel()
 	var buf strings.Builder
 	tbl := rich.NewTable("항목", "값")
 	tbl.SetAlign(rich.AlignLeft, rich.AlignRight)
@@ -151,6 +153,7 @@ func TestTable_AlignRight(t *testing.T) {
 }
 
 func TestTable_AlignCenter(t *testing.T) {
+	t.Parallel()
 	var buf strings.Builder
 	tbl := rich.NewTable("이름", "역할")
 	tbl.SetAlign(rich.AlignCenter, rich.AlignCenter)
@@ -164,6 +167,7 @@ func TestTable_AlignCenter(t *testing.T) {
 }
 
 func TestTable_MaxWidth(t *testing.T) {
+	t.Parallel()
 	var buf strings.Builder
 	tbl := rich.NewTable("이름", "설명")
 	tbl.AddRow("짧음", "짧은텍스트")
@@ -181,6 +185,7 @@ func TestTable_MaxWidth(t *testing.T) {
 }
 
 func TestTable_ChainingWithAlign(t *testing.T) {
+	t.Parallel()
 	var buf strings.Builder
 	rich.NewTable("A", "B", "C").
 		AddRow("1", "2", "3").

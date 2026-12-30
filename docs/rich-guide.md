@@ -82,10 +82,14 @@ pb.ShowETA = true     // "ETA: 5s" 예상 남은 시간 표시 활성화
 pb.Start()
 
 for i := 0; i <= 100; i += 20 {
-    pb.Print(i) // os.Stdout에 렌더링 결과 출력
+    pb.Print(i) // os.Stderr에 렌더링 결과 출력 (clig.dev 관례)
     time.Sleep(100 * time.Millisecond)
 }
 ```
+
+`Print`는 진행 표시가 stdout 출력을 오염시키지 않도록 `os.Stderr`로 출력합니다.
+다른 writer로 보내려면 `pb.Fprint(w, i)`를 사용하세요.
+
 ## Interactive Prompts
 
 `rich` 패키지의 대화형 입력 함수들입니다.
@@ -105,4 +109,20 @@ env, err := rich.Select("환경 선택", []string{"dev", "staging", "prod"})
 
 ```go
 result, err := rich.FPrompt(&buf, strings.NewReader("입력값\n"), "레이블", "기본값")
+```
+
+### 센티널 오류
+
+입력 검증 실패 원인을 `errors.Is`로 구분할 수 있습니다:
+
+| 오류 | 발생 조건 |
+|---|---|
+| `rich.ErrInvalidInput` | `Confirm`에 y/n이 아닌 값 입력, `Select` 재시도 횟수 초과 |
+| `rich.ErrNoChoices` | `Select`에 선택지가 비어 있음 |
+
+```go
+_, err := rich.Confirm("계속하시겠습니까?", false)
+if errors.Is(err, rich.ErrInvalidInput) {
+    // 잘못된 입력 처리
+}
 ```

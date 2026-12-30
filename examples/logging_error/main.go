@@ -44,7 +44,7 @@ func main() {
 			// --debug 플래그가 설정된 경우 로거의 최소 출력 레벨을 DEBUG로 동적 완화합니다.
 			if debug {
 				if dl, ok := ctx.Logger.(*logging.DefaultLogger); ok {
-					dl.MinLevel = logging.LevelDebug
+					dl.SetMinLevel(logging.LevelDebug)
 					ctx.Logger.Log(logging.LevelDebug, "디버그 모드가 켜졌습니다. 모든 레벨의 로그를 출력합니다.")
 				}
 			}

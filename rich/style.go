@@ -346,6 +346,9 @@ func resolveColorTag(tag string) string {
 	case strings.HasPrefix(tag, "bg-#") && len(tag) == 10:
 		// 배경색 TrueColor: bg-#rrggbb
 		hex := tag[4:]
+		if !isHexColor(tag[3:]) {
+			return ""
+		}
 		r, _ := strconv.ParseUint(hex[0:2], 16, 64)
 		g, _ := strconv.ParseUint(hex[2:4], 16, 64)
 		b, _ := strconv.ParseUint(hex[4:6], 16, 64)
@@ -358,6 +361,9 @@ func resolveColorTag(tag string) string {
 		}
 	case strings.HasPrefix(tag, "#") && len(tag) == 7:
 		// 전경색 TrueColor: #rrggbb
+		if !isHexColor(tag) {
+			return ""
+		}
 		r, _ := strconv.ParseUint(tag[1:3], 16, 64)
 		g, _ := strconv.ParseUint(tag[3:5], 16, 64)
 		b, _ := strconv.ParseUint(tag[5:7], 16, 64)
@@ -372,9 +378,12 @@ func resolveColorTag(tag string) string {
 	return ""
 }
 
+// isTerminalFunc w가 터미널인지 판별하는 함수입니다. 테스트에서 대체할 수 있습니다.
+var isTerminalFunc = isTerminal
+
 // shouldColor w에 ANSI 코드를 출력해야 하는지 결정합니다.
 func shouldColor(w io.Writer) bool {
-	return !NoColor && isTerminal(w)
+	return !NoColor && isTerminalFunc(w)
 }
 
 // Fprint 마크업이 적용된 텍스트를 w에 출력합니다.

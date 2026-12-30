@@ -12,6 +12,7 @@ import (
 	"github.com/wkqco33/wcli/rich"
 )
 
+// rich.NoColor 전역 변수나 시간 의존 동작을 사용하므로 t.Parallel()을 호출하지 않습니다.
 func TestSpinner_NonTerminal(t *testing.T) {
 	// bytes.Buffer는 비터미널 → 정적 텍스트 출력 후 goroutine 없이 종료
 	var buf bytes.Buffer
@@ -25,6 +26,7 @@ func TestSpinner_NonTerminal(t *testing.T) {
 	}
 }
 
+// rich.NoColor 전역 변수나 시간 의존 동작을 사용하므로 t.Parallel()을 호출하지 않습니다.
 func TestSpinner_DoubleStop(t *testing.T) {
 	// 중복 Stop 호출 시 패닉/데드락 없음
 	var buf bytes.Buffer
@@ -34,6 +36,7 @@ func TestSpinner_DoubleStop(t *testing.T) {
 	s.Stop("ok2") // no-op이어야 함
 }
 
+// rich.NoColor 전역 변수나 시간 의존 동작을 사용하므로 t.Parallel()을 호출하지 않습니다.
 func TestSpinner_UpdateText(t *testing.T) {
 	var buf bytes.Buffer
 	s := rich.NewSpinner(&buf)
@@ -42,6 +45,7 @@ func TestSpinner_UpdateText(t *testing.T) {
 	s.Stop("")
 }
 
+// rich.NoColor 전역 변수나 시간 의존 동작을 사용하므로 t.Parallel()을 호출하지 않습니다.
 func TestSpinner_NilWriter(t *testing.T) {
 	// nil Writer → os.Stderr로 대체 (패닉 없음)
 	s := rich.NewSpinner(nil)
@@ -50,6 +54,7 @@ func TestSpinner_NilWriter(t *testing.T) {
 	s.Stop("")
 }
 
+// rich.NoColor 전역 변수나 시간 의존 동작을 사용하므로 t.Parallel()을 호출하지 않습니다.
 func TestSpinner_StartAlreadyRunning(t *testing.T) {
 	// 이미 실행 중에 Start 재호출 시 텍스트만 업데이트, goroutine 중복 없음
 	var buf bytes.Buffer
@@ -59,6 +64,7 @@ func TestSpinner_StartAlreadyRunning(t *testing.T) {
 	s.Stop("")
 }
 
+// rich.NoColor 전역 변수나 시간 의존 동작을 사용하므로 t.Parallel()을 호출하지 않습니다.
 func TestSpinner_StylesAndPreset(t *testing.T) {
 	// 다양한 빌트인 스타일 설정 시 문제 없이 동작하는지 테스트
 	styles := []rich.SpinnerStyle{
@@ -80,6 +86,7 @@ func TestSpinner_StylesAndPreset(t *testing.T) {
 	}
 }
 
+// rich.NoColor 전역 변수나 시간 의존 동작을 사용하므로 t.Parallel()을 호출하지 않습니다.
 func TestSpinner_TerminalAnimateRace(t *testing.T) {
 	// isTerminal()은 *os.File이면서 문자 장치(ModeCharDevice)일 때만 true를
 	// 반환한다. bytes.Buffer를 쓰는 다른 테스트들은 이 조건을 만족하지 않아
@@ -143,6 +150,7 @@ func TestSpinner_NoColorToggle(t *testing.T) {
 	})
 }
 
+// rich.NoColor 전역 변수나 시간 의존 동작을 사용하므로 t.Parallel()을 호출하지 않습니다.
 func TestSpinner_CustomStyle(t *testing.T) {
 	// 커스텀 스타일 테스트
 	customStyle := rich.SpinnerStyle{

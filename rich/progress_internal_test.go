@@ -6,6 +6,7 @@ import (
 	"time"
 )
 
+// 패키지 레벨 nowFunc 훅을 교체하므로 t.Parallel()을 호출하지 않습니다.
 func TestProgressBar_UsesInjectableClock(t *testing.T) {
 	oldNow := nowFunc
 	current := time.Date(2026, 8, 1, 10, 0, 0, 0, time.UTC)

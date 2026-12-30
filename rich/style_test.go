@@ -9,6 +9,7 @@ import (
 	"github.com/wkqco33/wcli/rich"
 )
 
+// rich.NoColor 전역 변수를 조정할 수 있으므로 t.Parallel()을 호출하지 않습니다.
 func TestMarkup(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -168,6 +169,7 @@ func TestStripMarkup_UnterminatedTag(t *testing.T) {
 	}
 }
 
+// rich.NoColor 전역 변수를 조정할 수 있으므로 t.Parallel()을 호출하지 않습니다.
 func TestMarkup_UnterminatedTag(t *testing.T) {
 	t.Parallel()
 
@@ -193,6 +195,7 @@ func TestSprint_UnterminatedTag(t *testing.T) {
 	testutil.AssertEqual(t, rich.Sprint("[red]에러[/red]"), "에러")
 }
 
+// rich.NoColor 전역 변수를 조정할 수 있으므로 t.Parallel()을 호출하지 않습니다.
 func TestEscapeMarkup(t *testing.T) {
 	// 이스케이프하지 않으면 "[red]"처럼 실제 태그명과 우연히 일치하는 리터럴
 	// 텍스트가 Markup()에 의해 ANSI 코드로 둔갑해 원래 글자가 사라진다.
@@ -210,6 +213,7 @@ func TestEscapeMarkup(t *testing.T) {
 	}
 }
 
+// rich.NoColor 전역 변수를 조정할 수 있으므로 t.Parallel()을 호출하지 않습니다.
 func TestSprint(t *testing.T) {
 	// NoColor 환경에서 ANSI 코드가 제거되는지 확인하기 위해
 	// Markup 자체가 ANSI 코드를 포함하는지 확인
@@ -224,6 +228,7 @@ func TestSprint(t *testing.T) {
 	}
 }
 
+// rich.NoColor 전역 변수를 조정할 수 있으므로 t.Parallel()을 호출하지 않습니다.
 func TestMarkup_TrueColor(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -262,6 +267,7 @@ func TestMarkup_TrueColor(t *testing.T) {
 	}
 }
 
+// rich.NoColor 전역 변수를 조정할 수 있으므로 t.Parallel()을 호출하지 않습니다.
 func TestMarkup_TrueColorStrip(t *testing.T) {
 	// 비터미널 환경에서 TrueColor/256색 태그가 제거되는지 확인
 	var buf bytes.Buffer
@@ -289,4 +295,30 @@ func TestEscapedBracketInsideOpenTag(t *testing.T) {
 
 	in := `[a\[b`
 	testutil.AssertEqual(t, rich.Sprint("%s", in), `[a[b`)
+}
+
+// rich.NoColor 전역 변수를 조정할 수 있으므로 t.Parallel()을 호출하지 않습니다.
+func TestMarkup_잘못된Hex태그는stripMarkup과일치(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		input string
+	}{
+		{name: "전경색 잘못된 hex", input: "[#gggggg]텍스트"},
+		{name: "전경색 부분 잘못된 hex", input: "[#12345z]텍스트"},
+		{name: "배경색 잘못된 hex", input: "[bg-#zzzzzz]텍스트"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			rich.Fprintln(&buf, "%s", tt.input) // 비터미널 경로는 stripMarkup 사용
+			want := strings.TrimRight(buf.String(), "\n")
+			got := rich.Markup(tt.input)
+
+			testutil.AssertEqual(t, got, want)
+			testutil.AssertNotContains(t, got, "\033[", "잘못된 hex 태그는 ANSI 코드를 만들면 안 됨")
+		})
+	}
 }

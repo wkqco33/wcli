@@ -14,6 +14,9 @@ import (
 var (
 	isTerminalFDFunc       = isTerminalFD
 	readPasswordNoEchoFunc = readPasswordNoEcho
+	// readPasswordLineFunc 비밀번호 입력 시 os.Stdin에서 한 줄을 읽는 함수입니다.
+	// 터미널 에코 제어가 필요한 플랫폼 구현에서 사용하며 테스트에서 대체할 수 있습니다.
+	readPasswordLineFunc = func() (string, error) { return readLineRaw(getLineReader(os.Stdin)) }
 )
 
 // PasswordPrompt 레이블을 출력하고 os.Stdin에서 에코 없이 비밀번호를 입력받습니다.
@@ -88,7 +91,7 @@ func FConfirm(out io.Writer, in io.Reader, label string, defaultVal bool) (bool,
 	case "":
 		return defaultVal, nil
 	default:
-		return false, fmt.Errorf("invalid value, expected y or n")
+		return false, fmt.Errorf("%w: expected y or n", ErrInvalidInput)
 	}
 }
 
@@ -96,7 +99,7 @@ func FConfirm(out io.Writer, in io.Reader, label string, defaultVal bool) (bool,
 // 잘못된 입력 시 최대 3회 재시도합니다.
 func FSelect(out io.Writer, in io.Reader, label string, choices []string) (string, error) {
 	if len(choices) == 0 {
-		return "", fmt.Errorf("no choices provided")
+		return "", fmt.Errorf("%w", ErrNoChoices)
 	}
 
 	Fprintln(out, "[bold]%s[/bold]", label)
@@ -120,7 +123,7 @@ func FSelect(out io.Writer, in io.Reader, label string, choices []string) (strin
 		}
 		return choices[n-1], nil
 	}
-	return "", fmt.Errorf("no valid selection made within %d attempts", maxRetry)
+	return "", fmt.Errorf("%w: no valid selection made within %d attempts", ErrInvalidInput, maxRetry)
 }
 
 // lineReaderCache in(io.Reader)별로 재사용할 *bufio.Reader를 보관합니다.

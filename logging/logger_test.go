@@ -9,7 +9,10 @@ import (
 	"time"
 )
 
+// internal/testutil은 루트 wcli를 import해 import cycle이 생기므로 raw t.Errorf/t.Fatalf를 유지합니다.
+
 func TestDefaultLogger(t *testing.T) {
+	t.Parallel()
 	var buf bytes.Buffer
 	logger := NewDefaultLogger(&buf, LevelInfo, false)
 
@@ -36,6 +39,7 @@ func TestDefaultLogger(t *testing.T) {
 }
 
 func TestNoOpLogger(t *testing.T) {
+	t.Parallel()
 	logger := &NoOpLogger{}
 	// Should not panic, should do nothing
 	logger.Log(LevelError, "test message")
@@ -43,6 +47,7 @@ func TestNoOpLogger(t *testing.T) {
 
 // TestLogLevelString 모든 레벨의 문자열 표현과 미정의 레벨 처리를 검증한다.
 func TestLogLevelString(t *testing.T) {
+	t.Parallel()
 	cases := map[LogLevel]string{
 		LevelDebug:    "DEBUG",
 		LevelInfo:     "INFO",
@@ -59,6 +64,7 @@ func TestLogLevelString(t *testing.T) {
 
 // TestDefaultLoggerMarkup UseMarkup=true 경로(markup())와 WARN 레벨을 검증한다.
 func TestDefaultLoggerMarkup(t *testing.T) {
+	t.Parallel()
 	var buf bytes.Buffer
 	logger := NewDefaultLogger(&buf, LevelDebug, true)
 	logger.Log(LevelWarn, "조심 %d", 7)
@@ -73,6 +79,7 @@ func TestDefaultLoggerMarkup(t *testing.T) {
 }
 
 // TestPackageLevelHelpers Debug/Info/Warn/Error 전역 헬퍼를 검증한다.
+// 전역 logger 상태를 교체하므로 t.Parallel을 사용하지 않습니다.
 func TestPackageLevelHelpers(t *testing.T) {
 	var buf bytes.Buffer
 	SetLogger(NewDefaultLogger(&buf, LevelDebug, false))
@@ -91,6 +98,7 @@ func TestPackageLevelHelpers(t *testing.T) {
 	}
 }
 
+// 전역 logger 상태를 교체하므로 t.Parallel을 사용하지 않습니다.
 func TestGlobalLogger(t *testing.T) {
 	var buf bytes.Buffer
 	l := NewDefaultLogger(&buf, LevelDebug, false)
@@ -115,6 +123,7 @@ func TestGlobalLogger(t *testing.T) {
 // GetLogger를 거침)를 여러 goroutine에서 동시에 호출해도 데이터 레이스가 없는지
 // 확인합니다. config 패키지의 configStore처럼 뮤텍스로 보호되기 전에는 이 테스트를
 // `go test -race`로 돌리면 검출됐어야 합니다.
+// 전역 logger 상태를 교체하므로 t.Parallel을 사용하지 않습니다.
 func TestGlobalLoggerConcurrentAccess(t *testing.T) {
 	defer SetLogger(nil)
 
@@ -138,6 +147,7 @@ func TestGlobalLoggerConcurrentAccess(t *testing.T) {
 	wg.Wait()
 }
 
+// 패키지 전역 nowFunc 훅을 교체하므로 t.Parallel을 사용하지 않습니다.
 func TestDefaultLoggerUsesInjectableClock(t *testing.T) {
 	oldNow := nowFunc
 	nowFunc = func() time.Time {
@@ -155,6 +165,7 @@ func TestDefaultLoggerUsesInjectableClock(t *testing.T) {
 }
 
 func TestLoggerManagerIsolation(t *testing.T) {
+	t.Parallel()
 	m1 := NewLoggerManager()
 	m2 := NewLoggerManager()
 
@@ -172,3 +183,91 @@ func TestLoggerManagerIsolation(t *testing.T) {
 		t.Fatalf("m2 로거 격리 실패: %q", b2.String())
 	}
 }
+
+func TestDefaultLogger_SetMinLevel필터링(t *testing.T) {
+	t.Parallel()
+
+	// 생성자를 통한 초기화
+	var buf bytes.Buffer
+	logger := NewDefaultLogger(&buf, LevelError, false)
+	logger.Log(LevelInfo, "무시됨")
+	if buf.Len() != 0 {
+		t.Fatalf("초기 레벨(LevelError)에서 Info가 출력되면 안 됨: %q", buf.String())
+	}
+
+	logger.SetMinLevel(LevelDebug)
+	logger.Log(LevelDebug, "디버그 출력")
+	if !strings.Contains(buf.String(), "디버그 출력") {
+		t.Fatalf("SetMinLevel(LevelDebug) 후 Debug가 출력되어야 함: %q", buf.String())
+	}
+
+	// 구조체 리터럴로 생성한 호환 경로
+	var literalBuf bytes.Buffer
+	literal := &DefaultLogger{Writer: &literalBuf, MinLevel: LevelError}
+	literal.Log(LevelInfo, "무시됨")
+	if literalBuf.Len() != 0 {
+		t.Fatalf("구조체 리터럴 MinLevel이 존중되어야 함: %q", literalBuf.String())
+	}
+}
+
+func TestDefaultLogger_SetMinLevel과Log_동시호출(t *testing.T) {
+	t.Parallel()
+
+	logger := NewDefaultLogger(io.Discard, LevelInfo, false)
+	var wg sync.WaitGroup
+	for i := 0; i < 10; i++ {
+		wg.Add(2)
+		go func(i int) {
+			defer wg.Done()
+			for j := 0; j < 200; j++ {
+				if (i+j)%2 == 0 {
+					logger.SetMinLevel(LevelDebug)
+				} else {
+					logger.SetMinLevel(LevelError)
+				}
+			}
+		}(i)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 200; j++ {
+				logger.Log(LevelDebug, "동시 로그 %d", j)
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+func TestLoggerManager_SetLogger타입드nil대체(t *testing.T) {
+	t.Parallel()
+
+	m := NewLoggerManager()
+
+	var typedNil *DefaultLogger
+	m.SetLogger(typedNil)
+	if _, ok := m.GetLogger().(*NoOpLogger); !ok {
+		t.Fatalf("typed-nil 로거는 NoOpLogger로 대체되어야 함: %T", m.GetLogger())
+	}
+
+	panicked := false
+	func() {
+		defer func() {
+			if recover() != nil {
+				panicked = true
+			}
+		}()
+		m.GetLogger().Log(LevelInfo, "패닉 없이 무시")
+	}()
+	if panicked {
+		t.Error("typed-nil 대체 후 Log 호출에서 패닉이 발생함")
+	}
+
+	var typedNilCustom *nilTestLogger
+	m.SetLogger(typedNilCustom)
+	if _, ok := m.GetLogger().(*NoOpLogger); !ok {
+		t.Fatalf("임의 타입의 typed-nil 로거도 NoOpLogger로 대체되어야 함: %T", m.GetLogger())
+	}
+}
+
+type nilTestLogger struct{}
+
+func (*nilTestLogger) Log(level LogLevel, format string, args ...any) {}

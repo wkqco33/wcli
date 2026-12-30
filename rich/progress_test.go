@@ -9,6 +9,7 @@ import (
 )
 
 func TestProgressBar_Render(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name         string
 		total        int
@@ -66,6 +67,7 @@ func TestProgressBar_Render(t *testing.T) {
 }
 
 func TestProgressBar_FillEmpty(t *testing.T) {
+	t.Parallel()
 	pb := rich.NewProgressBar(10)
 	pb.Fill = "#"
 	pb.Empty = "-"
@@ -79,6 +81,7 @@ func TestProgressBar_FillEmpty(t *testing.T) {
 }
 
 func TestProgressBar_Themes(t *testing.T) {
+	t.Parallel()
 	themes := []rich.ProgressTheme{
 		rich.ThemeBlock,
 		rich.ThemeLine,
@@ -102,6 +105,7 @@ func TestProgressBar_Themes(t *testing.T) {
 }
 
 func TestProgressBar_Colors(t *testing.T) {
+	t.Parallel()
 	pb := rich.NewProgressBar(10)
 	pb.FillColor = "blue"
 	pb.EmptyColor = "dim"
@@ -116,6 +120,7 @@ func TestProgressBar_Colors(t *testing.T) {
 }
 
 func TestProgressBar_Options(t *testing.T) {
+	t.Parallel()
 	pb := rich.NewProgressBar(100)
 	pb.ShowPercent = false
 	pb.ShowCounter = true
@@ -130,6 +135,7 @@ func TestProgressBar_Options(t *testing.T) {
 }
 
 func TestProgressBar_ETA(t *testing.T) {
+	t.Parallel()
 	pb := rich.NewProgressBar(100)
 	pb.ShowETA = true
 	pb.Start()

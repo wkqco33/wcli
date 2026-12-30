@@ -3,6 +3,7 @@ package rich
 import "testing"
 
 func TestDisplayWidth(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		in   string
 		want int

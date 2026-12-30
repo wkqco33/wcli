@@ -8,6 +8,7 @@ import (
 )
 
 func TestBox_Render(t *testing.T) {
+	t.Parallel()
 	t.Run("기본 박스", func(t *testing.T) {
 		var buf strings.Builder
 		rich.NewBox("Hello, World!").Render(&buf)

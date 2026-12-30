@@ -4,7 +4,9 @@ package logging
 import (
 	"fmt"
 	"io"
+	"reflect"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/wkqco33/wcli/rich"
@@ -58,26 +60,48 @@ type Logger interface {
 }
 
 // DefaultLogger 기본 콘솔/출력 로거 구현체
+// MinLevel은 생성/구조체 리터럴 초기화용으로만 사용하고, 실행 중 변경은
+// SetMinLevel(동시 호출 안전)을 사용하세요. Log는 SetMinLevel이 한 번이라도
+// 호출됐으면 원자적으로 저장된 값을, 아니면 이 필드를 읽습니다.
 type DefaultLogger struct {
 	Writer    io.Writer
 	MinLevel  LogLevel
 	UseMarkup bool
+
+	minLevel atomic.Int32
+	levelSet atomic.Bool
 }
 
 var nowFunc = time.Now
 
 // NewDefaultLogger 새 DefaultLogger 인스턴스를 생성합니다.
 func NewDefaultLogger(w io.Writer, minLevel LogLevel, useMarkup bool) *DefaultLogger {
-	return &DefaultLogger{
+	l := &DefaultLogger{
 		Writer:    w,
 		MinLevel:  minLevel,
 		UseMarkup: useMarkup,
 	}
+	l.SetMinLevel(minLevel)
+	return l
+}
+
+// SetMinLevel 실행 중 로그 최소 레벨을 동시 호출 안전하게 변경합니다.
+func (l *DefaultLogger) SetMinLevel(level LogLevel) {
+	l.minLevel.Store(int32(level))
+	l.levelSet.Store(true)
+}
+
+// minLevelValue 현재 최소 레벨을 반환합니다.
+func (l *DefaultLogger) minLevelValue() LogLevel {
+	if l.levelSet.Load() {
+		return LogLevel(l.minLevel.Load())
+	}
+	return l.MinLevel
 }
 
 // Log 지정된 레벨로 로그를 출력합니다.
 func (l *DefaultLogger) Log(level LogLevel, format string, args ...any) {
-	if level < l.MinLevel || l.Writer == nil {
+	if level < l.minLevelValue() || l.Writer == nil {
 		return
 	}
 
@@ -100,6 +124,7 @@ func (l *DefaultLogger) Log(level LogLevel, format string, args ...any) {
 // NoOpLogger 아무 작동도 하지 않는 빈 로거 (기본값 설정용)
 type NoOpLogger struct{}
 
+// Log NoOpLogger는 아무것도 기록하지 않습니다.
 func (n *NoOpLogger) Log(level LogLevel, format string, args ...any) {}
 
 // LoggerManager는 전역 상태와 분리 가능한 인스턴스 기반 로거 컨테이너입니다.
@@ -113,11 +138,25 @@ func NewLoggerManager() *LoggerManager {
 	return &LoggerManager{logger: &NoOpLogger{}}
 }
 
+// isNilLogger 인터페이스 값이 nil이거나 nil 포인터/맵/슬라이스 등을 감싼 typed-nil인지 확인합니다.
+func isNilLogger(l Logger) bool {
+	if l == nil {
+		return true
+	}
+	v := reflect.ValueOf(l)
+	switch v.Kind() {
+	case reflect.Ptr, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan, reflect.Interface:
+		return v.IsNil()
+	}
+	return false
+}
+
 // SetLogger 매니저의 로거를 설정합니다.
+// typed-nil 로거는 NoOpLogger로 대체됩니다.
 func (m *LoggerManager) SetLogger(l Logger) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if l != nil {
+	if !isNilLogger(l) {
 		m.logger = l
 	} else {
 		m.logger = &NoOpLogger{}

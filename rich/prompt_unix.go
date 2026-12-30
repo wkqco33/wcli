@@ -3,37 +3,47 @@
 package rich
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"syscall"
 	"unsafe"
 )
 
+var (
+	getTermiosFunc = getTermios
+	setTermiosFunc = setTermios
+)
+
 // readPasswordNoEcho 터미널 에코 없이 비밀번호를 읽습니다.
 // 터미널이 아니면 일반 입력으로 폴백합니다.
-func readPasswordNoEcho() (string, error) {
+// 에코 비활성화 후에는 읽기 실패 여부와 무관하게 복원을 defer로 보장하고,
+// 복원 오류를 읽기 오류와 함께 반환합니다.
+func readPasswordNoEcho() (line string, err error) {
 	fd := int(os.Stdin.Fd())
-	if !isTerminalFD(fd) {
-		return readLineRaw(getLineReader(os.Stdin))
+	if !isTerminalFDFunc(fd) {
+		return readPasswordLineFunc()
 	}
 
-	termios, err := getTermios(fd)
+	termios, err := getTermiosFunc(fd)
 	if err != nil {
-		return readLineRaw(getLineReader(os.Stdin))
+		return readPasswordLineFunc()
 	}
 
 	newTermios := *termios
 	newTermios.Lflag &^= syscall.ECHO
-	if err := setTermios(fd, &newTermios); err != nil {
-		return readLineRaw(getLineReader(os.Stdin))
+	if err := setTermiosFunc(fd, &newTermios); err != nil {
+		return readPasswordLineFunc()
 	}
 
-	line, err := readLineRaw(getLineReader(os.Stdin))
+	defer func() {
+		if restoreErr := setTermiosFunc(fd, termios); restoreErr != nil {
+			err = errors.Join(err, fmt.Errorf("terminal echo restore failed: %w", restoreErr))
+		}
+		fmt.Fprintln(os.Stderr)
+	}()
 
-	setTermios(fd, termios)
-	fmt.Fprintln(os.Stderr)
-
-	return line, err
+	return readPasswordLineFunc()
 }
 
 func isTerminalFD(fd int) bool {

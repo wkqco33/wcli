@@ -3,6 +3,7 @@
 package rich
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"syscall"
@@ -10,6 +11,11 @@ import (
 
 // enableEchoInput Windows 콘솔 입력 모드의 ENABLE_ECHO_INPUT 플래그
 const enableEchoInput = 0x0004
+
+var (
+	getConsoleModeFunc = syscall.GetConsoleMode
+	setConsoleModeFunc = setConsoleMode
+)
 
 func isTerminalFD(fd int) bool {
 	var mode uint32
@@ -31,27 +37,30 @@ func setConsoleMode(handle syscall.Handle, mode uint32) error {
 
 // readPasswordNoEcho Windows 콘솔에서 ENABLE_ECHO_INPUT을 끄고 비밀번호를 읽습니다.
 // 콘솔이 아니거나 모드 변경에 실패하면 일반 입력으로 폴백합니다.
-func readPasswordNoEcho() (string, error) {
+// 모드 변경 후에는 읽기 실패 여부와 무관하게 복원을 defer로 보장하고,
+// 복원 오류를 읽기 오류와 함께 반환합니다.
+func readPasswordNoEcho() (line string, err error) {
 	in := os.Stdin
 	fd := int(in.Fd())
-	if !isTerminalFD(fd) {
-		return readLineRaw(getLineReader(in))
+	if !isTerminalFDFunc(fd) {
+		return readPasswordLineFunc()
 	}
 
 	handle := syscall.Handle(fd)
 	var origMode uint32
-	if err := syscall.GetConsoleMode(handle, &origMode); err != nil {
-		return readLineRaw(getLineReader(in))
+	if err := getConsoleModeFunc(handle, &origMode); err != nil {
+		return readPasswordLineFunc()
 	}
-	if err := setConsoleMode(handle, origMode&^enableEchoInput); err != nil {
-		return readLineRaw(getLineReader(in))
+	if err := setConsoleModeFunc(handle, origMode&^enableEchoInput); err != nil {
+		return readPasswordLineFunc()
 	}
 
-	line, err := readLineRaw(getLineReader(in))
+	defer func() {
+		if restoreErr := setConsoleModeFunc(handle, origMode); restoreErr != nil {
+			err = errors.Join(err, fmt.Errorf("console echo restore failed: %w", restoreErr))
+		}
+		fmt.Fprintln(os.Stderr)
+	}()
 
-	// 에코 설정을 원래대로 복원하고 줄바꿈을 출력합니다.
-	setConsoleMode(handle, origMode)
-	fmt.Fprintln(os.Stderr)
-
-	return line, err
+	return readPasswordLineFunc()
 }
