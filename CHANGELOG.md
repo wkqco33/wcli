@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+## [v0.4.0] - 2026-12-30
+
 ### 추가 (Added)
 
 - **설정 로드 typed error (`config`)**
