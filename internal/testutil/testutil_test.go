@@ -9,6 +9,7 @@ import (
 )
 
 func TestExecuteCommand(t *testing.T) {
+	t.Parallel()
 	cmd := &wcli.Command{
 		Use: "hello [name]",
 	}
@@ -28,6 +29,7 @@ func TestExecuteCommand(t *testing.T) {
 }
 
 func TestAssertions(t *testing.T) {
+	t.Parallel()
 	testutil.AssertEqual(t, 10, 10)
 	testutil.AssertNotEqual(t, 10, 20)
 	testutil.AssertContains(t, "apple banana cherry", "banana")

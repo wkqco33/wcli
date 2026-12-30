@@ -59,7 +59,7 @@ type Flag struct {
 type FlagSet struct {
 	flags            map[string]*Flag // Name을 키로
 	shorts           map[string]*Flag // Shorthand를 키로
-	sorted           []*Flag          // All() 정렬 캐시 (addFlag/merge 호출 시 무효화)
+	sorted           []*Flag          // allFlags() 정렬 캐시 (addFlag/merge 호출 시 무효화)
 	exclusiveGroups  [][]string       // 상호 배제 플래그 그룹 목록
 	requiredTogether [][]string       // 필수 동반 지정 플래그 그룹 목록
 	lookupEnv        func(string) (string, bool)
@@ -268,9 +268,9 @@ func (f *FlagSet) Reset() {
 	}
 }
 
-// All 등록된 모든 플래그를 이름 순서로 반환합니다.
+// allFlags 등록된 모든 플래그의 내부 포인터를 이름 순서로 반환합니다 (내부 상태 변경용).
 // 결과는 캐시되며 플래그가 추가될 때만 재정렬됩니다.
-func (f *FlagSet) All() []*Flag {
+func (f *FlagSet) allFlags() []*Flag {
 	if f.sorted != nil {
 		return f.sorted
 	}
@@ -282,6 +282,18 @@ func (f *FlagSet) All() []*Flag {
 		return result[i].Name < result[j].Name
 	})
 	f.sorted = result
+	return result
+}
+
+// All 등록된 모든 플래그를 이름 순서로 반환합니다.
+// 호출자가 내부 FlagSet 상태를 변경하지 못하도록 각 플래그의 복사본을 반환합니다.
+func (f *FlagSet) All() []*Flag {
+	source := f.allFlags()
+	result := make([]*Flag, len(source))
+	for i, flag := range source {
+		cp := *flag
+		result[i] = &cp
+	}
 	return result
 }
 

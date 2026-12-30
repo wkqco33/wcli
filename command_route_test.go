@@ -40,18 +40,11 @@ func TestRouteWithFlagsBeforeSubcommand(t *testing.T) {
 		subArgs = nil
 
 		err := root.Execute([]string{"--config", "prod.yaml", "sub", "nodes"})
-		if err != nil {
-			t.Fatalf("실행 실패: %v", err)
-		}
-		if !subRan {
-			t.Fatal("서브커맨드가 실행되어야 함")
-		}
-		if configVal != "prod.yaml" {
-			t.Errorf("config 값 불일치. 예상: prod.yaml, 실제: %s", configVal)
-		}
-		if !reflect.DeepEqual(subArgs, []string{"nodes"}) {
-			t.Errorf("서브커맨드 인자 불일치. 예상: [nodes], 실제: %v", subArgs)
-		}
+		testutil.AssertNoError(t, err, "실행 실패")
+		testutil.AssertTrue(t, subRan, "서브커맨드가 실행되어야 함")
+		testutil.AssertEqual(t, configVal, "prod.yaml", "config 값 불일치")
+		testutil.AssertTruef(t, reflect.DeepEqual(subArgs, []string{"nodes"}),
+			"서브커맨드 인자 불일치. 예상: [nodes], 실제: %v", subArgs)
 	})
 
 	t.Run("서브커맨드 앞에 인라인 플래그", func(t *testing.T) {
@@ -59,15 +52,9 @@ func TestRouteWithFlagsBeforeSubcommand(t *testing.T) {
 		subRan = false
 
 		err := root.Execute([]string{"--config=dev.yaml", "sub"})
-		if err != nil {
-			t.Fatalf("실행 실패: %v", err)
-		}
-		if !subRan {
-			t.Fatal("서브커맨드가 실행되어야 함")
-		}
-		if configVal != "dev.yaml" {
-			t.Errorf("config 값 불일치. 예상: dev.yaml, 실제: %s", configVal)
-		}
+		testutil.AssertNoError(t, err, "실행 실패")
+		testutil.AssertTrue(t, subRan, "서브커맨드가 실행되어야 함")
+		testutil.AssertEqual(t, configVal, "dev.yaml", "config 값 불일치")
 	})
 
 	t.Run("서브커맨드 뒤에 플래그 (기존 동작 유지)", func(t *testing.T) {
@@ -75,15 +62,9 @@ func TestRouteWithFlagsBeforeSubcommand(t *testing.T) {
 		subRan = false
 
 		err := root.Execute([]string{"sub", "--config", "after.yaml"})
-		if err != nil {
-			t.Fatalf("실행 실패: %v", err)
-		}
-		if !subRan {
-			t.Fatal("서브커맨드가 실행되어야 함")
-		}
-		if configVal != "after.yaml" {
-			t.Errorf("config 값 불일치. 예상: after.yaml, 실제: %s", configVal)
-		}
+		testutil.AssertNoError(t, err, "실행 실패")
+		testutil.AssertTrue(t, subRan, "서브커맨드가 실행되어야 함")
+		testutil.AssertEqual(t, configVal, "after.yaml", "config 값 불일치")
 	})
 }
 
@@ -106,17 +87,12 @@ func TestHelpFlagBeforeSubcommand(t *testing.T) {
 	root.AddCommand(sub)
 
 	err := root.Execute([]string{"--config", "x.yaml", "sub", "--help"})
-	if err != nil {
-		t.Fatalf("실행 실패: %v", err)
-	}
+	testutil.AssertNoError(t, err, "실행 실패")
 	out := outBuf.String()
-	if !strings.Contains(out, "sub") {
-		t.Errorf("서브커맨드 도움말이 출력되어야 함. 실제 출력: %q", out)
-	}
-	if strings.Contains(out, "root") && !strings.Contains(out, "Usage:") {
-		// 루트 도움말이 아닌지 확인 (루트 도움말에는 Usage: root가 포함됨)
-		t.Errorf("루트 도움말이 출력됨: %q", out)
-	}
+	testutil.AssertContains(t, out, "sub", "서브커맨드 도움말이 출력되어야 함")
+	// 루트 도움말이 아닌지 확인 (루트 도움말에는 Usage: root가 포함됨)
+	testutil.AssertTruef(t, !(strings.Contains(out, "root") && !strings.Contains(out, "Usage:")),
+		"루트 도움말이 출력됨: %q", out)
 }
 
 // TestVersionFlagBeforeSubcommand 서브커맨드 앞에 --version이 오면 루트 버전이,
@@ -140,23 +116,15 @@ func TestVersionFlagBeforeSubcommand(t *testing.T) {
 	t.Run("서브커맨드 앞 --version → 루트 버전", func(t *testing.T) {
 		outBuf.Reset()
 		err := root.Execute([]string{"--version", "sub"})
-		if err != nil {
-			t.Fatalf("실행 실패: %v", err)
-		}
-		if !strings.Contains(outBuf.String(), "root v1.0.0") {
-			t.Errorf("루트 버전이 출력되어야 함: %q", outBuf.String())
-		}
+		testutil.AssertNoError(t, err, "실행 실패")
+		testutil.AssertContains(t, outBuf.String(), "root v1.0.0", "루트 버전이 출력되어야 함")
 	})
 
 	t.Run("서브커맨드 뒤 --version → 서브커맨드 버전", func(t *testing.T) {
 		outBuf.Reset()
 		err := root.Execute([]string{"sub", "--version"})
-		if err != nil {
-			t.Fatalf("실행 실패: %v", err)
-		}
-		if !strings.Contains(outBuf.String(), "sub v2.0.0") {
-			t.Errorf("서브커맨드 버전이 출력되어야 함: %q", outBuf.String())
-		}
+		testutil.AssertNoError(t, err, "실행 실패")
+		testutil.AssertContains(t, outBuf.String(), "sub v2.0.0", "서브커맨드 버전이 출력되어야 함")
 	})
 }
 
@@ -223,20 +191,23 @@ func TestNearMissPositionalRunsWhenRunDefined(t *testing.T) {
 	testutil.AssertEqual(t, rootArgs[0], "subs")
 }
 
-// TestSuggestCommandsDeterministicOrder 유사 커맨드 제안은 맵 순회와 무관하게 항상 같은 순서로 반환된다.
+// TestSuggestCommandsDeterministicOrder 유사 커맨드 제안은 맵 순회와 무관하게 항상 같은 순서로 출력된다.
 func TestSuggestCommandsDeterministicOrder(t *testing.T) {
 	t.Parallel()
 
-	const want = "unknown command \"hat\"\n\nDid you mean?\n  bat\n  cat"
+	const wantErr = `command "app" execution error: unknown command "hat": command not found`
+	const wantHint = "Did you mean?\n  bat\n  cat"
 
 	for i := 0; i < 20; i++ {
-		root := &wcli.Command{Use: "app", SilenceErrors: true}
+		root := &wcli.Command{Use: "app"}
 		root.AddCommand(&wcli.Command{Use: "cat"})
 		root.AddCommand(&wcli.Command{Use: "bat"})
 
-		_, _, err := testutil.ExecuteCommand(root, "hat")
+		_, stderr, err := testutil.ExecuteCommand(root, "hat")
 		testutil.AssertError(t, err)
-		testutil.AssertEqual(t, err.Error(), want)
+		testutil.AssertErrorIs(t, err, wcli.ErrCommandNotFound)
+		testutil.AssertEqual(t, err.Error(), wantErr)
+		testutil.AssertContains(t, stderr, wantHint)
 	}
 }
 

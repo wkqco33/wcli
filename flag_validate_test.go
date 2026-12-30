@@ -12,6 +12,8 @@ import (
 // 보고하는지 확인합니다. 내부적으로 map을 그대로 순회하면 Go의 무작위
 // 맵 순회 순서 때문에 실행마다 다른 플래그가 보고될 수 있습니다.
 func TestRequiredFlagValidationDeterministic(t *testing.T) {
+	t.Parallel()
+
 	var zeta, alpha, mid string
 
 	fs := wcli.NewFlagSet()
@@ -21,27 +23,22 @@ func TestRequiredFlagValidationDeterministic(t *testing.T) {
 	fs.StringVar(&alpha, "alpha", "", "", "a")
 	fs.StringVar(&mid, "mid", "", "", "m")
 	for _, name := range []string{"zeta", "alpha", "mid"} {
-		if err := fs.MarkRequired(name); err != nil {
-			t.Fatalf("MarkRequired(%s) 실패: %v", name, err)
-		}
+		testutil.AssertNoErrorf(t, fs.MarkRequired(name), "MarkRequired(%s) 실패", name)
 	}
 
 	for i := 0; i < 50; i++ {
 		err := fs.Validate()
-		if err == nil {
-			t.Fatal("세 플래그 모두 미설정 상태이므로 에러가 발생해야 함")
-		}
+		testutil.AssertError(t, err, "세 플래그 모두 미설정 상태이므로 에러가 발생해야 함")
 		valErr, ok := err.(*wcli.ValidationError)
-		if !ok {
-			t.Fatalf("*wcli.ValidationError 기대, 실제: %T", err)
-		}
-		if valErr.FlagName != "alpha" {
-			t.Fatalf("반복 #%d: 이름순으로 가장 앞선 'alpha'가 보고되어야 하지만 실제: %q", i, valErr.FlagName)
-		}
+		testutil.AssertTruef(t, ok, "*wcli.ValidationError 기대, 실제: %T", err)
+		testutil.AssertEqualf(t, valErr.FlagName, "alpha",
+			"반복 #%d: 이름순으로 가장 앞선 'alpha'가 보고되어야 함", i)
 	}
 }
 
 func TestFlagSet_Reset(t *testing.T) {
+	t.Parallel()
+
 	var strVal string
 	var intVal int
 	var boolVal bool
@@ -54,33 +51,36 @@ func TestFlagSet_Reset(t *testing.T) {
 	fs.StringSliceVar(&listVal, "items", "i", []string{"a", "b"}, "")
 
 	// 1. 초기값 확인
-	if strVal != "default-name" || intVal != 10 || boolVal != false || len(listVal) != 2 {
-		t.Fatalf("초기값 불일치: str=%s int=%d bool=%v list=%v", strVal, intVal, boolVal, listVal)
-	}
+	testutil.AssertEqual(t, strVal, "default-name", "초기값 불일치")
+	testutil.AssertEqual(t, intVal, 10, "초기값 불일치")
+	testutil.AssertEqual(t, boolVal, false, "초기값 불일치")
+	testutil.AssertLen(t, listVal, 2, "초기값 불일치")
 
 	// 2. 값 변경 파싱
 	_, err := fs.Parse([]string{"--name", "custom", "--count", "99", "--verbose", "--items", "c"})
-	if err != nil {
-		t.Fatalf("파싱 실패: %v", err)
-	}
-	if strVal != "custom" || intVal != 99 || boolVal != true || len(listVal) != 3 {
-		t.Fatalf("파싱 후 값 불일치: str=%s int=%d bool=%v list=%v", strVal, intVal, boolVal, listVal)
-	}
-	if !fs.Changed("name") || !fs.Changed("count") || !fs.Changed("verbose") || !fs.Changed("items") {
-		t.Fatalf("Changed 플래그 상태 불일치")
+	testutil.AssertNoError(t, err, "파싱 실패")
+	testutil.AssertEqual(t, strVal, "custom", "파싱 후 값 불일치")
+	testutil.AssertEqual(t, intVal, 99, "파싱 후 값 불일치")
+	testutil.AssertEqual(t, boolVal, true, "파싱 후 값 불일치")
+	testutil.AssertLen(t, listVal, 3, "파싱 후 값 불일치")
+	for _, name := range []string{"name", "count", "verbose", "items"} {
+		testutil.AssertTruef(t, fs.Changed(name), "Changed 플래그 상태 불일치: %s", name)
 	}
 
 	// 3. Reset 호출 후 기본값 복원 확인
 	fs.Reset()
-	if strVal != "default-name" || intVal != 10 || boolVal != false || len(listVal) != 2 {
-		t.Fatalf("Reset 후 값 복원 실패: str=%s int=%d bool=%v list=%v", strVal, intVal, boolVal, listVal)
-	}
-	if fs.Changed("name") || fs.Changed("count") || fs.Changed("verbose") || fs.Changed("items") {
-		t.Fatalf("Reset 후 Changed 상태가 false여야 함")
+	testutil.AssertEqual(t, strVal, "default-name", "Reset 후 값 복원 실패")
+	testutil.AssertEqual(t, intVal, 10, "Reset 후 값 복원 실패")
+	testutil.AssertEqual(t, boolVal, false, "Reset 후 값 복원 실패")
+	testutil.AssertLen(t, listVal, 2, "Reset 후 값 복원 실패")
+	for _, name := range []string{"name", "count", "verbose", "items"} {
+		testutil.AssertTruef(t, !fs.Changed(name), "Reset 후 Changed 상태가 false여야 함: %s", name)
 	}
 }
 
 func TestCommand_ResetFlags(t *testing.T) {
+	t.Parallel()
+
 	var rootFlag string
 	var subFlag int
 
@@ -98,26 +98,21 @@ func TestCommand_ResetFlags(t *testing.T) {
 	rootCmd.AddCommand(subCmd)
 
 	// 1차 실행
-	if err := rootCmd.Execute([]string{"sub", "--global", "modified", "--port", "9090"}); err != nil {
-		t.Fatalf("1차 실행 실패: %v", err)
-	}
-	if rootFlag != "modified" || subFlag != 9090 {
-		t.Fatalf("1차 실행 값 불일치: global=%s port=%d", rootFlag, subFlag)
-	}
+	err := rootCmd.Execute([]string{"sub", "--global", "modified", "--port", "9090"})
+	testutil.AssertNoError(t, err, "1차 실행 실패")
+	testutil.AssertEqual(t, rootFlag, "modified", "1차 실행 값 불일치")
+	testutil.AssertEqual(t, subFlag, 9090, "1차 실행 값 불일치")
 
 	// ResetFlags 호출
 	rootCmd.ResetFlags()
-	if rootFlag != "root-default" || subFlag != 8080 {
-		t.Fatalf("ResetFlags 후 값 불일치: global=%s port=%d", rootFlag, subFlag)
-	}
+	testutil.AssertEqual(t, rootFlag, "root-default", "ResetFlags 후 값 불일치")
+	testutil.AssertEqual(t, subFlag, 8080, "ResetFlags 후 값 불일치")
 
 	// 2차 실행 (기본값 상태에서 실행 확인)
-	if err := rootCmd.Execute([]string{"sub"}); err != nil {
-		t.Fatalf("2차 실행 실패: %v", err)
-	}
-	if rootFlag != "root-default" || subFlag != 8080 {
-		t.Fatalf("2차 실행 값 불일치: global=%s port=%d", rootFlag, subFlag)
-	}
+	err = rootCmd.Execute([]string{"sub"})
+	testutil.AssertNoError(t, err, "2차 실행 실패")
+	testutil.AssertEqual(t, rootFlag, "root-default", "2차 실행 값 불일치")
+	testutil.AssertEqual(t, subFlag, 8080, "2차 실행 값 불일치")
 }
 
 func TestFlagSet_DependencyInjection(t *testing.T) {
@@ -151,23 +146,14 @@ func TestFlagSet_DependencyInjection(t *testing.T) {
 
 	// 빈 인자로 Parse 후 Validate 실행
 	rem, err := fs.Parse([]string{})
-	if err != nil {
-		t.Fatalf("Parse 실패: %v", err)
-	}
-	if len(rem) != 0 {
-		t.Fatalf("예상치 못한 남은 인자: %v", rem)
-	}
+	testutil.AssertNoError(t, err, "Parse 실패")
+	testutil.AssertLen(t, rem, 0, "예상치 못한 남은 인자")
 
-	if err := fs.Validate(); err != nil {
-		t.Fatalf("Validate 실패: %v", err)
-	}
+	err = fs.Validate()
+	testutil.AssertNoError(t, err, "Validate 실패")
 
-	if host != "192.168.1.100" {
-		t.Fatalf("주입된 env 바인딩 실패. got: %s, want: 192.168.1.100", host)
-	}
-	if port != 9999 {
-		t.Fatalf("주입된 config 바인딩 실패. got: %d, want: 9999", port)
-	}
+	testutil.AssertEqual(t, host, "192.168.1.100", "주입된 env 바인딩 실패")
+	testutil.AssertEqual(t, port, 9999, "주입된 config 바인딩 실패")
 }
 
 // TestValidateEnvErrorDeterministicOrder env 바인딩 검증 에러는 맵 순회 순서와 무관하게

@@ -113,8 +113,8 @@ func (f *FlagSet) Validate() error {
 	configGet := f.getConfigGetter()
 
 	// 1. 환경변수 및 설정파일 바인딩 처리 (우선순위 체인)
-	// 이름순으로 정렬된 f.All()을 순회해야 동일한 실행에 대해 에러가 항상 같은 플래그로 결정된다.
-	for _, flag := range f.All() {
+	// 이름순으로 정렬된 f.allFlags()를 순회해야 동일한 실행에 대해 에러가 항상 같은 플래그로 결정된다.
+	for _, flag := range f.allFlags() {
 		if flag.wasSet {
 			continue
 		}
@@ -180,11 +180,11 @@ func (f *FlagSet) Validate() error {
 	}
 
 	// 4. 필수 플래그 누락 및 개별 검증 검사
-	// f.flags(map) 대신 이름순으로 정렬된 f.All()을 순회해야 한다: 맵 순회
+	// f.flags(map) 대신 이름순으로 정렬된 f.allFlags()를 순회해야 한다: 맵 순회
 	// 순서는 실행마다 무작위이므로, 필수 플래그가 둘 이상 동시에 누락된 경우
 	// map을 그대로 순회하면 완전히 동일한 커맨드 실행에도 매번 다른 플래그가
 	// "누락됨"으로 보고되어 에러 메시지가 비결정적이 된다.
-	for _, flag := range f.All() {
+	for _, flag := range f.allFlags() {
 		if flag.required && !flag.wasSet {
 			return &ValidationError{
 				FlagName: flag.Name,

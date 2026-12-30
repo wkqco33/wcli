@@ -1,6 +1,7 @@
 package wcli_test
 
 import (
+	"strconv"
 	"testing"
 	"time"
 
@@ -9,6 +10,8 @@ import (
 )
 
 func TestFlagParsing(t *testing.T) {
+	t.Parallel()
+
 	var strVal string
 	var intVal int
 	var boolVal bool
@@ -17,9 +20,8 @@ func TestFlagParsing(t *testing.T) {
 		Use:   "testcmd",
 		Short: "플래그 테스트 커맨드",
 		Run: func(ctx *wcli.Context) error {
-			if len(ctx.Args) != 1 || ctx.Args[0] != "arg1" {
-				t.Errorf("예상되는 인자가 다름: %v", ctx.Args)
-			}
+			testutil.AssertTruef(t, len(ctx.Args) == 1 && ctx.Args[0] == "arg1",
+				"예상되는 인자가 다름: %v", ctx.Args)
 			return nil
 		},
 	}
@@ -31,22 +33,16 @@ func TestFlagParsing(t *testing.T) {
 	args := []string{"--name", "tester", "-c", "5", "-v", "arg1"}
 
 	err := cmd.Execute(args)
-	if err != nil {
-		t.Fatalf("명령어 실행 실패: %v", err)
-	}
+	testutil.AssertNoError(t, err, "명령어 실행 실패")
 
-	if strVal != "tester" {
-		t.Errorf("strVal이 다름. 예상: tester, 실제: %s", strVal)
-	}
-	if intVal != 5 {
-		t.Errorf("intVal이 다름. 예상: 5, 실제: %d", intVal)
-	}
-	if !boolVal {
-		t.Errorf("boolVal이 다름. 예상: true, 실제: %v", boolVal)
-	}
+	testutil.AssertEqual(t, strVal, "tester", "strVal이 다름")
+	testutil.AssertEqual(t, intVal, 5, "intVal이 다름")
+	testutil.AssertEqual(t, boolVal, true, "boolVal이 다름")
 }
 
 func TestFlagEqualSyntax(t *testing.T) {
+	t.Parallel()
+
 	var strVal string
 	var intVal int
 	var boolVal bool
@@ -60,65 +56,49 @@ func TestFlagEqualSyntax(t *testing.T) {
 	cmd.Flags().BoolVar(&boolVal, "verbose", "v", false, "상세 출력")
 
 	err := cmd.Execute([]string{"--output=file.txt", "--count=5", "--verbose=true"})
-	if err != nil {
-		t.Fatalf("--name=value 형식 실행 실패: %v", err)
-	}
-	if strVal != "file.txt" {
-		t.Errorf("strVal 불일치. 예상: file.txt, 실제: %s", strVal)
-	}
-	if intVal != 5 {
-		t.Errorf("intVal 불일치. 예상: 5, 실제: %d", intVal)
-	}
-	if !boolVal {
-		t.Errorf("boolVal 불일치. 예상: true, 실제: %v", boolVal)
-	}
+	testutil.AssertNoError(t, err, "--name=value 형식 실행 실패")
+	testutil.AssertEqual(t, strVal, "file.txt", "strVal 불일치")
+	testutil.AssertEqual(t, intVal, 5, "intVal 불일치")
+	testutil.AssertEqual(t, boolVal, true, "boolVal 불일치")
 
 	// --verbose=false 형식
 	err = cmd.Execute([]string{"--verbose=false"})
-	if err != nil {
-		t.Fatalf("--verbose=false 실행 실패: %v", err)
-	}
-	if boolVal {
-		t.Errorf("boolVal 불일치. 예상: false, 실제: %v", boolVal)
-	}
+	testutil.AssertNoError(t, err, "--verbose=false 실행 실패")
+	testutil.AssertEqual(t, boolVal, false, "boolVal 불일치")
 }
 
 func TestFlagDoubleDashTerminator(t *testing.T) {
+	t.Parallel()
+
 	var strVal string
 	cmd := &wcli.Command{
 		Use: "testcmd",
 		Run: func(ctx *wcli.Context) error {
-			if len(ctx.Args) != 2 || ctx.Args[0] != "--not-a-flag" || ctx.Args[1] != "arg2" {
-				t.Errorf("예상되는 positional args 불일치: %v", ctx.Args)
-			}
+			testutil.AssertTruef(t, len(ctx.Args) == 2 && ctx.Args[0] == "--not-a-flag" && ctx.Args[1] == "arg2",
+				"예상되는 positional args 불일치: %v", ctx.Args)
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&strVal, "name", "n", "", "이름")
 
 	err := cmd.Execute([]string{"--name", "test", "--", "--not-a-flag", "arg2"})
-	if err != nil {
-		t.Fatalf("-- 종결자 테스트 실패: %v", err)
-	}
-	if strVal != "test" {
-		t.Errorf("strVal 불일치. 예상: test, 실제: %s", strVal)
-	}
+	testutil.AssertNoError(t, err, "-- 종결자 테스트 실패")
+	testutil.AssertEqual(t, strVal, "test", "strVal 불일치")
 }
 
 // TestShortFlagCluster 결합 단축 플래그(-vh, -ab, -ofile, -vo file)를 검증한다.
 func TestShortFlagCluster(t *testing.T) {
+	t.Parallel()
+
 	t.Run("bool 묶음", func(t *testing.T) {
 		var a, b, c bool
 		cmd := &wcli.Command{Use: "app", Run: func(ctx *wcli.Context) error { return nil }}
 		cmd.Flags().BoolVar(&a, "all", "a", false, "")
 		cmd.Flags().BoolVar(&b, "bose", "b", false, "")
 		cmd.Flags().BoolVar(&c, "cat", "c", false, "")
-		if err := cmd.Execute([]string{"-ab"}); err != nil {
-			t.Fatalf("실행 실패: %v", err)
-		}
-		if !a || !b || c {
-			t.Errorf("기대 a=true b=true c=false, 실제 a=%v b=%v c=%v", a, b, c)
-		}
+		err := cmd.Execute([]string{"-ab"})
+		testutil.AssertNoError(t, err, "실행 실패")
+		testutil.AssertTruef(t, a && b && !c, "기대 a=true b=true c=false, 실제 a=%v b=%v c=%v", a, b, c)
 	})
 
 	t.Run("bool 후 값 플래그 (붙은 값)", func(t *testing.T) {
@@ -127,12 +107,9 @@ func TestShortFlagCluster(t *testing.T) {
 		cmd := &wcli.Command{Use: "app", Run: func(ctx *wcli.Context) error { return nil }}
 		cmd.Flags().BoolVar(&v, "verbose", "v", false, "")
 		cmd.Flags().StringVar(&out, "out", "o", "", "")
-		if err := cmd.Execute([]string{"-vofile.txt"}); err != nil {
-			t.Fatalf("실행 실패: %v", err)
-		}
-		if !v || out != "file.txt" {
-			t.Errorf("기대 v=true out=file.txt, 실제 v=%v out=%q", v, out)
-		}
+		err := cmd.Execute([]string{"-vofile.txt"})
+		testutil.AssertNoError(t, err, "실행 실패")
+		testutil.AssertTruef(t, v && out == "file.txt", "기대 v=true out=file.txt, 실제 v=%v out=%q", v, out)
 	})
 
 	t.Run("bool 후 값 플래그 (다음 인자)", func(t *testing.T) {
@@ -141,21 +118,17 @@ func TestShortFlagCluster(t *testing.T) {
 		cmd := &wcli.Command{Use: "app", Run: func(ctx *wcli.Context) error { return nil }}
 		cmd.Flags().BoolVar(&v, "verbose", "v", false, "")
 		cmd.Flags().StringVar(&out, "out", "o", "", "")
-		if err := cmd.Execute([]string{"-vo", "file.txt"}); err != nil {
-			t.Fatalf("실행 실패: %v", err)
-		}
-		if !v || out != "file.txt" {
-			t.Errorf("기대 v=true out=file.txt, 실제 v=%v out=%q", v, out)
-		}
+		err := cmd.Execute([]string{"-vo", "file.txt"})
+		testutil.AssertNoError(t, err, "실행 실패")
+		testutil.AssertTruef(t, v && out == "file.txt", "기대 v=true out=file.txt, 실제 v=%v out=%q", v, out)
 	})
 
 	t.Run("미등록 문자는 에러", func(t *testing.T) {
 		var a bool
 		cmd := &wcli.Command{Use: "app", SilenceErrors: true, Run: func(ctx *wcli.Context) error { return nil }}
 		cmd.Flags().BoolVar(&a, "all", "a", false, "")
-		if err := cmd.Execute([]string{"-ax"}); err == nil {
-			t.Error("미등록 단축키 -x로 에러가 발생해야 함")
-		}
+		err := cmd.Execute([]string{"-ax"})
+		testutil.AssertError(t, err, "미등록 단축키 -x로 에러가 발생해야 함")
 	})
 
 	t.Run("다중 문자 단축키 우선", func(t *testing.T) {
@@ -163,12 +136,9 @@ func TestShortFlagCluster(t *testing.T) {
 		var v bool
 		cmd := &wcli.Command{Use: "app", Run: func(ctx *wcli.Context) error { return nil }}
 		cmd.Flags().BoolVar(&v, "verbose", "ab", false, "")
-		if err := cmd.Execute([]string{"-ab"}); err != nil {
-			t.Fatalf("실행 실패: %v", err)
-		}
-		if !v {
-			t.Error("다중 문자 단축키 -ab가 단일로 처리되어야 함")
-		}
+		err := cmd.Execute([]string{"-ab"})
+		testutil.AssertNoError(t, err, "실행 실패")
+		testutil.AssertTrue(t, v, "다중 문자 단축키 -ab가 단일로 처리되어야 함")
 	})
 }
 
@@ -226,6 +196,8 @@ func TestHelpShortFlagCluster(t *testing.T) {
 }
 
 func TestHelpFlagValueNotMisdetected(t *testing.T) {
+	t.Parallel()
+
 	var configVal string
 	cmd := &wcli.Command{
 		Use:           "testcmd",
@@ -236,15 +208,13 @@ func TestHelpFlagValueNotMisdetected(t *testing.T) {
 
 	// --config의 값으로 "--help"가 오는 경우 도움말이 오탐되면 안 됨
 	err := cmd.Execute([]string{"--config", "--help"})
-	if err != nil {
-		t.Errorf("--config --help 실행 시 에러 없어야 함, 실제: %v", err)
-	}
-	if configVal != "--help" {
-		t.Errorf("configVal 불일치. 예상: --help, 실제: %s", configVal)
-	}
+	testutil.AssertNoError(t, err, "--config --help 실행 시 에러 없어야 함")
+	testutil.AssertEqual(t, configVal, "--help", "configVal 불일치")
 }
 
 func TestNewFlagTypes(t *testing.T) {
+	t.Parallel()
+
 	var f64Val float64
 	var durVal time.Duration
 	var sliceVal []string
@@ -258,30 +228,145 @@ func TestNewFlagTypes(t *testing.T) {
 	cmd.Flags().StringSliceVar(&sliceVal, "tag", "", nil, "태그")
 
 	err := cmd.Execute([]string{"--ratio", "3.14", "--timeout", "1m30s", "--tag", "foo", "--tag", "bar"})
-	if err != nil {
-		t.Fatalf("새 플래그 타입 실행 실패: %v", err)
-	}
-	if f64Val != 3.14 {
-		t.Errorf("f64Val 불일치. 예상: 3.14, 실제: %f", f64Val)
-	}
-	if durVal != 90*time.Second {
-		t.Errorf("durVal 불일치. 예상: 1m30s, 실제: %v", durVal)
-	}
-	if len(sliceVal) != 2 || sliceVal[0] != "foo" || sliceVal[1] != "bar" {
-		t.Errorf("sliceVal 불일치. 예상: [foo bar], 실제: %v", sliceVal)
-	}
+	testutil.AssertNoError(t, err, "새 플래그 타입 실행 실패")
+	testutil.AssertEqual(t, f64Val, 3.14, "f64Val 불일치")
+	testutil.AssertEqual(t, durVal, 90*time.Second, "durVal 불일치")
+	testutil.AssertLen(t, sliceVal, 2, "sliceVal 불일치")
+	testutil.AssertEqual(t, sliceVal[0], "foo", "sliceVal 불일치")
+	testutil.AssertEqual(t, sliceVal[1], "bar", "sliceVal 불일치")
 
 	// = 구문도 동작해야 함
 	err = cmd.Execute([]string{"--ratio=2.71", "--timeout=10s"})
-	if err != nil {
-		t.Fatalf("= 구문 실행 실패: %v", err)
+	testutil.AssertNoError(t, err, "= 구문 실행 실패")
+	testutil.AssertEqual(t, f64Val, 2.71, "f64Val(= 구문) 불일치")
+}
+
+// TestFlagParseFailureKeepsWasSetFalse 변환 실패한 플래그는 wasSet으로 표시되지 않고
+// 원인 에러를 errors.Is/메시지로 추적할 수 있어야 한다.
+func TestFlagParseFailureKeepsWasSetFalse(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		register  func(fs *wcli.FlagSet)
+		args      []string
+		flagName  string
+		wantErr   error
+		wantCause string
+	}{
+		{
+			name: "정수 범위 초과",
+			register: func(fs *wcli.FlagSet) {
+				fs.IntVar(new(int), "count", "c", 0, "")
+			},
+			args:     []string{"--count", "999999999999999999999999"},
+			flagName: "count",
+			wantErr:  strconv.ErrRange,
+		},
+		{
+			name: "정수 구문 오류",
+			register: func(fs *wcli.FlagSet) {
+				fs.IntVar(new(int), "count", "c", 0, "")
+			},
+			args:     []string{"--count", "abc"},
+			flagName: "count",
+			wantErr:  strconv.ErrSyntax,
+		},
+		{
+			name: "실수 구문 오류",
+			register: func(fs *wcli.FlagSet) {
+				fs.Float64Var(new(float64), "ratio", "r", 0, "")
+			},
+			args:     []string{"--ratio", "abc"},
+			flagName: "ratio",
+			wantErr:  strconv.ErrSyntax,
+		},
+		{
+			name: "불리언 구문 오류",
+			register: func(fs *wcli.FlagSet) {
+				fs.BoolVar(new(bool), "verbose", "v", false, "")
+			},
+			args:     []string{"--verbose=maybe"},
+			flagName: "verbose",
+		},
+		{
+			name: "기간 구문 오류",
+			register: func(fs *wcli.FlagSet) {
+				fs.DurationVar(new(time.Duration), "timeout", "t", 0, "")
+			},
+			args:      []string{"--timeout", "bogus"},
+			flagName:  "timeout",
+			wantCause: `time: invalid duration "bogus"`,
+		},
 	}
-	if f64Val != 2.71 {
-		t.Errorf("f64Val(= 구문) 불일치. 예상: 2.71, 실제: %f", f64Val)
+
+	for _, tt := range tests {
+		tt := tt
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			fs := wcli.NewFlagSet()
+			tt.register(fs)
+
+			_, err := fs.Parse(tt.args)
+			testutil.AssertError(t, err)
+			if tt.wantErr != nil {
+				testutil.AssertErrorIs(t, err, tt.wantErr)
+			}
+			if tt.wantCause != "" {
+				testutil.AssertContains(t, err.Error(), tt.wantCause)
+			}
+			testutil.AssertFalse(t, fs.Changed(tt.flagName), "변환 실패한 플래그는 wasSet이 아니어야 함")
+		})
 	}
 }
 
+// TestFlagParseFailureDoesNotSatisfyRequired 변환 실패한 필수 플래그는 wasSet으로 남아
+// required 검증을 통과시키면 안 된다.
+func TestFlagParseFailureDoesNotSatisfyRequired(t *testing.T) {
+	t.Parallel()
+
+	fs := wcli.NewFlagSet()
+	fs.IntVar(new(int), "count", "c", 0, "")
+	testutil.AssertNoError(t, fs.MarkRequired("count"))
+
+	_, err := fs.Parse([]string{"--count", "abc"})
+	testutil.AssertError(t, err)
+
+	err = fs.Validate()
+	testutil.AssertError(t, err)
+	var valErr *wcli.ValidationError
+	testutil.AssertErrorAs(t, err, &valErr)
+	testutil.AssertEqual(t, valErr.FlagName, "count")
+}
+
+// TestFlagSetAllReturnsCopies All()가 반환한 플래그를 변경해도 내부 FlagSet 상태가 오염되지 않아야 한다.
+func TestFlagSetAllReturnsCopies(t *testing.T) {
+	t.Parallel()
+
+	var name string
+	fs := wcli.NewFlagSet()
+	fs.StringVar(&name, "name", "n", "", "이름")
+
+	all := fs.All()
+	testutil.AssertLen(t, all, 1)
+	all[0].Name = "hacked"
+	all[0].Type = wcli.TypeInt
+
+	again := fs.All()
+	testutil.AssertLen(t, again, 1)
+	testutil.AssertEqual(t, again[0].Name, "name")
+	testutil.AssertEqual(t, again[0].Type, wcli.TypeString)
+
+	rem, err := fs.Parse([]string{"--name", "alice"})
+	testutil.AssertNoError(t, err)
+	testutil.AssertLen(t, rem, 0)
+	testutil.AssertEqual(t, name, "alice")
+}
+
 func TestFlagErrorHandling(t *testing.T) {
+	t.Parallel()
+
 	var intVal int
 
 	cmd := &wcli.Command{
@@ -294,19 +379,13 @@ func TestFlagErrorHandling(t *testing.T) {
 
 	// 값이 필요한 플래그에 값 미제공
 	err := cmd.Execute([]string{"--count"})
-	if err == nil {
-		t.Errorf("에러가 발생해야 함 (값 누락)")
-	}
+	testutil.AssertError(t, err, "에러가 발생해야 함 (값 누락)")
 
 	// 잘못된 타입 제공
 	err = cmd.Execute([]string{"--count", "notanumber"})
-	if err == nil {
-		t.Errorf("에러가 발생해야 함 (잘못된 타입)")
-	}
+	testutil.AssertError(t, err, "에러가 발생해야 함 (잘못된 타입)")
 
 	// 알 수 없는 플래그
 	err = cmd.Execute([]string{"--unknown"})
-	if err == nil {
-		t.Errorf("에러가 발생해야 함 (알 수 없는 플래그)")
-	}
+	testutil.AssertError(t, err, "에러가 발생해야 함 (알 수 없는 플래그)")
 }

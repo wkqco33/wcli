@@ -3,13 +3,15 @@ package wcli_test
 import (
 	"bytes"
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/wkqco33/wcli"
+	"github.com/wkqco33/wcli/internal/testutil"
 )
 
 func TestCommandHelp(t *testing.T) {
+	t.Parallel()
+
 	cmd := &wcli.Command{
 		Use:           "testapp",
 		Short:         "테스트 앱",
@@ -23,20 +25,18 @@ func TestCommandHelp(t *testing.T) {
 
 	t.Run("--help 플래그로 도움말 출력 후 nil 반환", func(t *testing.T) {
 		err := cmd.Execute([]string{"--help"})
-		if err != nil {
-			t.Errorf("--help 실행 후 nil 에러 기대, 실제: %v", err)
-		}
+		testutil.AssertNoError(t, err, "--help 실행 후 nil 에러 기대")
 	})
 
 	t.Run("-h 플래그로 도움말 출력 후 nil 반환", func(t *testing.T) {
 		err := cmd.Execute([]string{"-h"})
-		if err != nil {
-			t.Errorf("-h 실행 후 nil 에러 기대, 실제: %v", err)
-		}
+		testutil.AssertNoError(t, err, "-h 실행 후 nil 에러 기대")
 	})
 }
 
 func TestSubCommandHelp(t *testing.T) {
+	t.Parallel()
+
 	rootCmd := &wcli.Command{
 		Use:           "root",
 		Short:         "루트 명령어",
@@ -52,9 +52,7 @@ func TestSubCommandHelp(t *testing.T) {
 
 	t.Run("하위 명령어의 --help 처리", func(t *testing.T) {
 		err := rootCmd.Execute([]string{"sub", "--help"})
-		if err != nil {
-			t.Errorf("sub --help 실행 후 nil 에러 기대, 실제: %v", err)
-		}
+		testutil.AssertNoError(t, err, "sub --help 실행 후 nil 에러 기대")
 	})
 
 	t.Run("Run 없는 루트는 도움말 출력 후 nil 반환", func(t *testing.T) {
@@ -69,13 +67,13 @@ func TestSubCommandHelp(t *testing.T) {
 			Run:   func(ctx *wcli.Context) error { return nil },
 		})
 		err := noRunRoot.Execute([]string{})
-		if err != nil {
-			t.Errorf("Run 없는 루트 실행 후 nil 에러 기대, 실제: %v", err)
-		}
+		testutil.AssertNoError(t, err, "Run 없는 루트 실행 후 nil 에러 기대")
 	})
 }
 
 func TestCommandPath(t *testing.T) {
+	t.Parallel()
+
 	root := &wcli.Command{Use: "ncli"}
 	edit := &wcli.Command{Use: "edit [id]"}
 	ai := &wcli.Command{Use: "ai"}
@@ -97,39 +95,38 @@ func TestCommandPath(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := tt.cmd.CommandPath(); got != tt.want {
-				t.Fatalf("CommandPath() = %q, want %q", got, tt.want)
-			}
+			testutil.AssertEqual(t, tt.cmd.CommandPath(), tt.want)
 		})
 	}
 }
 
 func TestUsageLineIncludesCommandPath(t *testing.T) {
+	t.Parallel()
+
 	root := &wcli.Command{Use: "ncli"}
 	edit := &wcli.Command{Use: "edit [id]"}
 	root.AddCommand(edit)
 
 	got := edit.UsageLine()
-	if !strings.Contains(got, "ncli edit [id]") {
-		t.Fatalf("UsageLine() = %q, want 전체 경로 포함", got)
-	}
+	testutil.AssertContains(t, got, "ncli edit [id]", "UsageLine()에 전체 경로 포함 기대")
 }
 
 func TestSubCommandHelpShowsFullPath(t *testing.T) {
+	t.Parallel()
+
 	var buf bytes.Buffer
 	root := &wcli.Command{Use: "ncli", Short: "앱", OutWriter: &buf, SilenceErrors: true}
 	edit := &wcli.Command{Use: "edit [id]", Short: "수정"}
 	root.AddCommand(edit)
 
-	if err := root.Execute([]string{"edit", "--help"}); err != nil {
-		t.Fatalf("help 실행 오류: %v", err)
-	}
-	if out := buf.String(); !strings.Contains(out, "ncli edit [id]") {
-		t.Fatalf("도움말에 전체 경로가 없습니다:\n%s", out)
-	}
+	err := root.Execute([]string{"edit", "--help"})
+	testutil.AssertNoError(t, err, "help 실행 오류")
+	testutil.AssertContains(t, buf.String(), "ncli edit [id]", "도움말에 전체 경로가 없습니다")
 }
 
 func TestCommandHooks(t *testing.T) {
+	t.Parallel()
+
 	var order []string
 
 	cmd := &wcli.Command{
@@ -152,13 +149,9 @@ func TestCommandHooks(t *testing.T) {
 	t.Run("PreRun → Run → PostRun 순서 실행", func(t *testing.T) {
 		order = nil
 		err := cmd.Execute([]string{})
-		if err != nil {
-			t.Errorf("실행 실패: %v", err)
-		}
+		testutil.AssertNoError(t, err, "실행 실패")
 		expected := []string{"pre", "run", "post"}
-		if !reflect.DeepEqual(order, expected) {
-			t.Errorf("실행 순서 불일치. 예상: %v, 실제: %v", expected, order)
-		}
+		testutil.AssertTruef(t, reflect.DeepEqual(order, expected), "실행 순서 불일치. 예상: %v, 실제: %v", expected, order)
 	})
 
 	t.Run("PreRun 에러 시 Run, PostRun 미실행", func(t *testing.T) {
@@ -180,13 +173,9 @@ func TestCommandHooks(t *testing.T) {
 			},
 		}
 		err := errCmd.Execute([]string{})
-		if err != wcli.ErrCommandNotFound {
-			t.Errorf("PreRun 에러가 전파되어야 함, 실제: %v", err)
-		}
+		testutil.AssertErrorIs(t, err, wcli.ErrCommandNotFound, "PreRun 에러가 전파되어야 함")
 		expected := []string{"pre"}
-		if !reflect.DeepEqual(order, expected) {
-			t.Errorf("실행 순서 불일치. 예상: %v, 실제: %v", expected, order)
-		}
+		testutil.AssertTruef(t, reflect.DeepEqual(order, expected), "실행 순서 불일치. 예상: %v, 실제: %v", expected, order)
 	})
 
 	t.Run("Run 에러 시 PostRun 미실행", func(t *testing.T) {
@@ -208,17 +197,15 @@ func TestCommandHooks(t *testing.T) {
 			},
 		}
 		err := errCmd.Execute([]string{})
-		if err != wcli.ErrCommandNotFound {
-			t.Errorf("Run 에러가 전파되어야 함, 실제: %v", err)
-		}
+		testutil.AssertErrorIs(t, err, wcli.ErrCommandNotFound, "Run 에러가 전파되어야 함")
 		expected := []string{"pre", "run"}
-		if !reflect.DeepEqual(order, expected) {
-			t.Errorf("실행 순서 불일치. 예상: %v, 실제: %v", expected, order)
-		}
+		testutil.AssertTruef(t, reflect.DeepEqual(order, expected), "실행 순서 불일치. 예상: %v, 실제: %v", expected, order)
 	})
 }
 
 func TestUsageLine(t *testing.T) {
+	t.Parallel()
+
 	cmdWithSub := &wcli.Command{Use: "app"}
 	cmdWithSub.AddCommand(&wcli.Command{
 		Use:   "child",
@@ -255,9 +242,7 @@ func TestUsageLine(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := tt.cmd.UsageLine()
-			if !strings.Contains(got, tt.contains) {
-				t.Errorf("UsageLine() = %q, want to contain %q", got, tt.contains)
-			}
+			testutil.AssertContains(t, got, tt.contains)
 		})
 	}
 }

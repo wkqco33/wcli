@@ -20,6 +20,23 @@ var (
 	ErrHelp = errors.New("help requested")
 )
 
+// unknownCommandError 유사 커맨드 제안이 있는 알 수 없는 서브커맨드 입력을 나타냅니다.
+// ErrCommandNotFound를 감싸 errors.Is 판별을 지원하며, 제안 문구는 최상위 경계에서 출력합니다.
+type unknownCommandError struct {
+	input       string
+	suggestions []string
+}
+
+// Error 유사 커맨드 제안이 있는 명령 미발견 에러 메시지를 반환합니다.
+func (e *unknownCommandError) Error() string {
+	return fmt.Sprintf("unknown command %q: %v", e.input, ErrCommandNotFound)
+}
+
+// Unwrap errors.Is 판별을 위해 ErrCommandNotFound를 반환합니다.
+func (e *unknownCommandError) Unwrap() error {
+	return ErrCommandNotFound
+}
+
 // Context 명령어 실행 시 전달되는 컨텍스트
 type Context struct {
 	context.Context
@@ -189,7 +206,7 @@ func (c *Command) ExecuteContext(parent context.Context, args []string) error {
 		Args:    args,
 		Logger:  logger,
 	}
-	logger.Log(logging.LevelDebug, "Executing command %q with args: %v", c.Name(), args)
+	logger.Log(logging.LevelDebug, "Executing command %q with %d args", c.Name(), len(args))
 
 	err := c.execute(ctx)
 	if err != nil {
@@ -197,14 +214,23 @@ func (c *Command) ExecuteContext(parent context.Context, args []string) error {
 			logger.Log(logging.LevelDebug, "Command %q execution interrupted: help requested", c.Name())
 			return nil // 도움말 출력 후 정상 종료
 		}
-		logger.Log(logging.LevelError, "Command %q failed: %v", c.Name(), err)
 		if !c.SilenceErrors {
-			rich.Fprintln(c.errWriter(), "[red][bold]Error:[/bold] %s[/red]", rich.EscapeMarkup(err.Error()))
+			c.reportError(err)
 		}
 	} else {
 		logger.Log(logging.LevelDebug, "Command %q executed successfully", c.Name())
 	}
 	return err
+}
+
+// reportError 에러를 ErrWriter에 한 번만 출력합니다.
+// 유사 커맨드 제안이 있는 오류라면 제안 문구를 함께 표시합니다.
+func (c *Command) reportError(err error) {
+	rich.Fprintln(c.errWriter(), "[red][bold]Error:[/bold] %s[/red]", rich.EscapeMarkup(err.Error()))
+	var unknownErr *unknownCommandError
+	if errors.As(err, &unknownErr) && len(unknownErr.suggestions) > 0 {
+		rich.Fprintln(c.errWriter(), "\nDid you mean?\n  %s", rich.EscapeMarkup(strings.Join(unknownErr.suggestions, "\n  ")))
+	}
 }
 
 func (c *Command) execute(ctx *Context) error {
@@ -220,8 +246,13 @@ func (c *Command) execute(ctx *Context) error {
 		input := ctx.Args[0]
 		if c.Run == nil && len(c.commands) > 0 && len(input) > 0 && input[0] != '-' {
 			if suggestions := suggestCommands(input, c.commandMap); len(suggestions) > 0 {
-				return fmt.Errorf("unknown command %q\n\nDid you mean?\n  %s",
-					input, strings.Join(suggestions, "\n  "))
+				return &CommandError{
+					CommandName: c.Name(),
+					Err: &unknownCommandError{
+						input:       input,
+						suggestions: suggestions,
+					},
+				}
 			}
 		}
 	}
@@ -251,7 +282,9 @@ func (c *Command) execute(ctx *Context) error {
 	// 4. -h, --help 플래그 확인 (플래그 값 오탐 방지)
 	if c.isHelpRequested(combined, ctx.Args) {
 		logger.Log(logging.LevelDebug, "Help flag detected on command %q", c.Name())
-		c.help(c.outWriter())
+		if err := c.help(c.outWriter()); err != nil {
+			return err
+		}
 		return ErrHelp
 	}
 
@@ -299,7 +332,9 @@ func (c *Command) execute(ctx *Context) error {
 	} else if len(c.commands) > 0 {
 		// Run이 없고 하위 명령어가 있는 경우 도움말 출력
 		logger.Log(logging.LevelDebug, "No Run defined, showing help for command %q", c.Name())
-		c.help(c.outWriter())
+		if err := c.help(c.outWriter()); err != nil {
+			return err
+		}
 		return ErrHelp
 	} else {
 		return &CommandError{CommandName: c.Name(), Err: fmt.Errorf("no Run function defined for command: %s", c.Use)}
@@ -383,5 +418,7 @@ func (c *Command) collectPersistentPostRuns() []func(*Context) error {
 
 // Help 도움말을 os.Stdout(또는 OutWriter)에 출력합니다.
 func (c *Command) Help() {
-	c.help(c.outWriter())
+	if err := c.help(c.outWriter()); err != nil {
+		c.reportError(err)
+	}
 }

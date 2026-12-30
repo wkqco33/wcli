@@ -118,7 +118,6 @@ func (f *FlagSet) parseShortCluster(idx int, args []string, cluster string) (int
 }
 
 func (f *FlagSet) setFlagValue(flag *Flag, val string, flagArg string) error {
-	flag.wasSet = true
 	switch flag.Type {
 	case TypeBool:
 		switch strings.ToLower(val) {
@@ -134,23 +133,24 @@ func (f *FlagSet) setFlagValue(flag *Flag, val string, flagArg string) error {
 	case TypeInt:
 		parsedInt, err := strconv.Atoi(val)
 		if err != nil {
-			return &FlagError{FlagName: flag.Name, Err: fmt.Errorf("invalid integer value for flag '%s': %s", flagArg, val)}
+			return &FlagError{FlagName: flag.Name, Err: fmt.Errorf("invalid integer value for flag '%s': %s: %w", flagArg, val, err)}
 		}
 		*flag.valueInt = parsedInt
 	case TypeFloat64:
 		parsedFloat, err := strconv.ParseFloat(val, 64)
 		if err != nil {
-			return &FlagError{FlagName: flag.Name, Err: fmt.Errorf("invalid float64 value for flag '%s': %s", flagArg, val)}
+			return &FlagError{FlagName: flag.Name, Err: fmt.Errorf("invalid float64 value for flag '%s': %s: %w", flagArg, val, err)}
 		}
 		*flag.valueFloat64 = parsedFloat
 	case TypeDuration:
 		parsedDur, err := time.ParseDuration(val)
 		if err != nil {
-			return &FlagError{FlagName: flag.Name, Err: fmt.Errorf("invalid duration value for flag '%s': %s (example: 30s, 1h30m)", flagArg, val)}
+			return &FlagError{FlagName: flag.Name, Err: fmt.Errorf("invalid duration value for flag '%s': %s (example: 30s, 1h30m): %w", flagArg, val, err)}
 		}
 		*flag.valueDuration = parsedDur
 	case TypeStringSlice:
 		*flag.valueStringSlice = append(*flag.valueStringSlice, val)
 	}
+	flag.wasSet = true
 	return nil
 }

@@ -1,76 +1,70 @@
-package wcli
+package wcli_test
 
 import (
 	"errors"
 	"fmt"
 	"testing"
+
+	"github.com/wkqco33/wcli"
+	"github.com/wkqco33/wcli/internal/testutil"
 )
 
 func TestFlagError(t *testing.T) {
+	t.Parallel()
+
 	origErr := errors.New("invalid syntax")
-	err := &FlagError{
+	err := &wcli.FlagError{
 		FlagName:    "timeout",
 		CommandName: "run",
 		Err:         origErr,
 	}
 
 	expectedStr := `command "run" flag --timeout: invalid syntax`
-	if err.Error() != expectedStr {
-		t.Errorf("expected %q, got %q", expectedStr, err.Error())
-	}
+	testutil.AssertEqual(t, err.Error(), expectedStr)
+	testutil.AssertErrorIs(t, err, origErr, "expected Unwrap to yield origErr")
 
-	if !errors.Is(err, origErr) {
-		t.Errorf("expected Unwrap to yield origErr")
-	}
-
-	errNoCmd := &FlagError{
+	errNoCmd := &wcli.FlagError{
 		FlagName: "port",
 		Err:      origErr,
 	}
 	expectedNoCmdStr := `flag --port: invalid syntax`
-	if errNoCmd.Error() != expectedNoCmdStr {
-		t.Errorf("expected %q, got %q", expectedNoCmdStr, errNoCmd.Error())
-	}
+	testutil.AssertEqual(t, errNoCmd.Error(), expectedNoCmdStr)
 }
 
 func TestValidationError(t *testing.T) {
+	t.Parallel()
+
 	origErr := fmt.Errorf("must be positive")
-	err := &ValidationError{
+	err := &wcli.ValidationError{
 		FlagName:    "port",
 		CommandName: "start",
 		Err:         origErr,
 	}
 
 	expectedStr := `command "start" flag --port validation failed: must be positive`
-	if err.Error() != expectedStr {
-		t.Errorf("expected %q, got %q", expectedStr, err.Error())
-	}
-
-	if !errors.Is(err, origErr) {
-		t.Errorf("expected Unwrap to yield origErr")
-	}
+	testutil.AssertEqual(t, err.Error(), expectedStr)
+	testutil.AssertErrorIs(t, err, origErr, "expected Unwrap to yield origErr")
 }
 
 func TestCommandError(t *testing.T) {
+	t.Parallel()
+
 	origErr := errors.New("timeout reached")
-	err := &CommandError{
+	err := &wcli.CommandError{
 		CommandName: "build",
 		Err:         origErr,
 	}
 
 	expectedStr := `command "build" execution error: timeout reached`
-	if err.Error() != expectedStr {
-		t.Errorf("expected %q, got %q", expectedStr, err.Error())
-	}
-
-	if !errors.Is(err, origErr) {
-		t.Errorf("expected Unwrap to yield origErr")
-	}
+	testutil.AssertEqual(t, err.Error(), expectedStr)
+	testutil.AssertErrorIs(t, err, origErr, "expected Unwrap to yield origErr")
 }
 
 func TestConfigError(t *testing.T) {
+	t.Parallel()
+
 	origErr := errors.New("key not found")
-	err := &ConfigError{
+	err := &wcli.ConfigError{
 		Path:       "config.yaml",
 		ConfigType: "yaml",
 		Key:        "db.port",
@@ -78,19 +72,12 @@ func TestConfigError(t *testing.T) {
 	}
 
 	expectedStr := `config error (file "config.yaml", type "yaml", key "db.port"): key not found`
-	if err.Error() != expectedStr {
-		t.Errorf("expected %q, got %q", expectedStr, err.Error())
-	}
+	testutil.AssertEqual(t, err.Error(), expectedStr)
+	testutil.AssertErrorIs(t, err, origErr, "expected Unwrap to yield origErr")
 
-	if !errors.Is(err, origErr) {
-		t.Errorf("expected Unwrap to yield origErr")
-	}
-
-	errSimple := &ConfigError{
+	errSimple := &wcli.ConfigError{
 		Err: origErr,
 	}
 	expectedSimpleStr := `config error: key not found`
-	if errSimple.Error() != expectedSimpleStr {
-		t.Errorf("expected %q, got %q", expectedSimpleStr, errSimple.Error())
-	}
+	testutil.AssertEqual(t, errSimple.Error(), expectedSimpleStr)
 }

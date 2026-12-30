@@ -12,6 +12,7 @@ type FlagError struct {
 	Err         error
 }
 
+// Error FlagError의 에러 메시지를 반환합니다.
 func (e *FlagError) Error() string {
 	if e.CommandName != "" {
 		return fmt.Sprintf("command %q flag --%s: %v", e.CommandName, e.FlagName, e.Err)
@@ -19,6 +20,7 @@ func (e *FlagError) Error() string {
 	return fmt.Sprintf("flag --%s: %v", e.FlagName, e.Err)
 }
 
+// Unwrap 원인 에러를 반환합니다.
 func (e *FlagError) Unwrap() error {
 	return e.Err
 }
@@ -30,6 +32,7 @@ type ValidationError struct {
 	Err         error
 }
 
+// Error ValidationError의 에러 메시지를 반환합니다.
 func (e *ValidationError) Error() string {
 	if e.CommandName != "" {
 		return fmt.Sprintf("command %q flag --%s validation failed: %v", e.CommandName, e.FlagName, e.Err)
@@ -37,6 +40,7 @@ func (e *ValidationError) Error() string {
 	return fmt.Sprintf("flag --%s validation failed: %v", e.FlagName, e.Err)
 }
 
+// Unwrap 원인 에러를 반환합니다.
 func (e *ValidationError) Unwrap() error {
 	return e.Err
 }
@@ -47,6 +51,7 @@ type CommandError struct {
 	Err         error
 }
 
+// Error CommandError의 에러 메시지를 반환합니다.
 func (e *CommandError) Error() string {
 	if e.CommandName != "" {
 		return fmt.Sprintf("command %q execution error: %v", e.CommandName, e.Err)
@@ -54,6 +59,7 @@ func (e *CommandError) Error() string {
 	return fmt.Sprintf("command execution error: %v", e.Err)
 }
 
+// Unwrap 원인 에러를 반환합니다.
 func (e *CommandError) Unwrap() error {
 	return e.Err
 }
@@ -66,6 +72,7 @@ type ConfigError struct {
 	Err        error
 }
 
+// Error ConfigError의 에러 메시지를 반환합니다.
 func (e *ConfigError) Error() string {
 	var parts []string
 	if e.Path != "" {
@@ -83,6 +90,7 @@ func (e *ConfigError) Error() string {
 	return fmt.Sprintf("config error: %v", e.Err)
 }
 
+// Unwrap 원인 에러를 반환합니다.
 func (e *ConfigError) Unwrap() error {
 	return e.Err
 }

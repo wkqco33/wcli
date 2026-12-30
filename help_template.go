@@ -51,7 +51,34 @@ const DefaultHelpTemplate = `{{if .Long}}{{.Long}}{{else}}{{.Short}}{{end}}
 {{if .HasSubCommands}}Use "[cyan]{{.CommandPath}} [command] --help[/cyan]" for more information about a command.
 {{end}}`
 
-var templateCache sync.Map // map[string]*template.Template
+const maxTemplateCacheSize = 1024
+
+// templateCacheStore는 컴파일된 도움말 템플릿을 상한(maxTemplateCacheSize)까지 캐싱합니다.
+type templateCacheStore struct {
+	mu      sync.RWMutex
+	entries map[string]*template.Template
+}
+
+var templateCache = &templateCacheStore{
+	entries: make(map[string]*template.Template),
+}
+
+func (c *templateCacheStore) load(key string) (*template.Template, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	tmpl, ok := c.entries[key]
+	return tmpl, ok
+}
+
+func (c *templateCacheStore) store(key string, tmpl *template.Template) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.entries) >= maxTemplateCacheSize {
+		// 상한 도달 시 맵 재할당하여 메모리 해제
+		c.entries = make(map[string]*template.Template)
+	}
+	c.entries[key] = tmpl
+}
 
 type helpData struct {
 	Use              string
@@ -125,8 +152,8 @@ func renderHelpTemplate(w io.Writer, tmplStr string, cmd *Command) error {
 }
 
 func getOrCompileTemplate(tmplStr string) (*template.Template, error) {
-	if cached, ok := templateCache.Load(tmplStr); ok {
-		return cached.(*template.Template), nil
+	if cached, ok := templateCache.load(tmplStr); ok {
+		return cached, nil
 	}
 
 	funcMap := template.FuncMap{
@@ -154,7 +181,7 @@ func getOrCompileTemplate(tmplStr string) (*template.Template, error) {
 		return nil, fmt.Errorf("help template compile error: %w", err)
 	}
 
-	templateCache.Store(tmplStr, tmpl)
+	templateCache.store(tmplStr, tmpl)
 	return tmpl, nil
 }
 

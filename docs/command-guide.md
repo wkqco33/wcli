@@ -120,11 +120,13 @@ cmd.ExecuteContext(ctx, os.Args[1:])  // Execute(args)는 context.Background()�
 
 ```
 $ app deply
-Error: unknown command "deply"
+Error: command "app" execution error: unknown command "deply": command not found
 
 Did you mean?
   deploy
 ```
+
+오류는 `errors.Is(err, wcli.ErrCommandNotFound)`로 판별할 수 있고, `Did you mean?` 제안은 에러 문자열이 아닌 `ErrWriter` 출력에 포함됩니다.
 
 ## 플래그
 
@@ -274,6 +276,7 @@ cmd := &wcli.Command{
 - `*wcli.FlagError`: 옵션/플래그 입력 구문 에러 (알 수 없는 플래그, 잘못된 형태 등)
 - `*wcli.ValidationError`: 플래그 값 유효성 및 필수 제약 조건 실패 에러
 - `*wcli.CommandError`: 훅 실행 도중 발생한 에러 및 라이브러리 내부 에러
+- `wcli.ErrCommandNotFound`: 유사 커맨드 제안이 있는 알 수 없는 서브커맨드 입력 (`errors.Is`로 판별)
 
 ```go
 cmd := &wcli.Command{
@@ -342,7 +345,7 @@ app completion fish > ~/.config/fish/completions/app.fish
 
 ## 커스텀 도움말 템플릿 (Template Help)
 
-`text/template` 형식을 사용해 도움말 레이아웃을 변경할 수 있습니다. 템플릿 컴파일 결과는 패키지 단에서 캐싱됩니다.
+`text/template` 형식을 사용해 도움말 레이아웃을 변경할 수 있습니다. 템플릿 컴파일 결과는 패키지 단에서 최대 1024개까지 캐싱됩니다. 템플릿 렌더링에 실패하면 `Execute`가 에러를 반환하고 `ErrWriter`에 한 번 출력합니다.
 
 ```go
 const myHelpTemplate = `[bold][cyan]⚡ {{.Name}} 도움말[/cyan][/bold]

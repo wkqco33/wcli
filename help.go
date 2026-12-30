@@ -3,8 +3,6 @@ package wcli
 import (
 	"io"
 	"strings"
-
-	"github.com/wkqco33/wcli/rich"
 )
 
 // CommandPath 루트부터 현재 커맨드까지의 이름 경로를 반환합니다 (예: "ncli ai create").
@@ -60,11 +58,12 @@ func (c *Command) UsageLine() string {
 }
 
 // help 도움말 텍스트를 생성하고 w에 출력합니다.
-func (c *Command) help(w io.Writer) {
+// 템플릿 렌더링 오류는 호출자(최상위 경계)로 전파합니다.
+func (c *Command) help(w io.Writer) error {
 	// HelpFunc가 설정된 경우 커스텀 도움말 사용
 	if c.HelpFunc != nil {
 		c.HelpFunc(c, w)
-		return
+		return nil
 	}
 
 	tmpl := c.HelpTemplate
@@ -72,10 +71,7 @@ func (c *Command) help(w io.Writer) {
 		tmpl = DefaultHelpTemplate
 	}
 
-	if err := renderHelpTemplate(w, tmpl, c); err != nil {
-		// 템플릿 오류 시 안전장치로 표준 에러 출력
-		rich.Fprintln(c.errWriter(), "[red]Help template error: %v[/red]", err)
-	}
+	return renderHelpTemplate(w, tmpl, c)
 }
 
 // ownFlags 이 커맨드 자신의 로컬 플래그와 persistent 플래그를 합쳐 반환합니다.
