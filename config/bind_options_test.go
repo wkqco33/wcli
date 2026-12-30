@@ -91,5 +91,10 @@ func TestLoadWithFilesRejectsUnknownExtension(t *testing.T) {
 	var c cfg
 	err := config.Load(&c, config.WithFiles(path))
 	testutil.AssertError(t, err)
-	testutil.AssertContains(t, err.Error(), path)
+	testutil.AssertErrorIs(t, err, config.ErrUnsupportedType)
+	var cfgErr *config.Error
+	testutil.AssertErrorAs(t, err, &cfgErr)
+	testutil.AssertEqual(t, cfgErr.Path, path)
+	testutil.AssertEqual(t, cfgErr.Type, "txt")
+	testutil.AssertContains(t, err.Error(), "config.txt")
 }
