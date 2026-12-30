@@ -5,6 +5,44 @@
 
 ## [Unreleased]
 
+### 추가 (Added)
+
+- **설정 로드 typed error (`config`)**
+  - `config.Error{Op, Path, Type, Err}` (Unwrap 지원)와 `ErrParse`/`ErrUnsupportedType` 센티널 추가
+  - `ReadInConfig`/`ReloadConfig`/`AutoDiscoverConfig`/`Load` 실패에 맥락·원인 래핑
+- **프롬프트 에러 센티널 (`rich`)**
+  - `ErrInvalidInput`, `ErrNoChoices` 추가 후 `%w`로 래핑 (`errors.Is` 분기 가능)
+- **설정 감시 API 확장 (`config`)**
+  - `(*Store).WatchConfig`/`(*Store).StopWatching` 추가(패키지 함수는 전역 Store 위임)
+- **로거 레벨 동시성 안전 설정 (`logging`)**
+  - `DefaultLogger.SetMinLevel(LogLevel)` 추가, 스캐폴딩 템플릿과 예제 갱신
+
+### 변경 (Changed)
+
+- **`OnConfigChange` 시그니처 변경 (`config`)**: `func()` → `func(err error)` (리로드 실패 전달)
+- **`FlagSet.All()`이 플래그 복사본 반환 (`flag`)**: 내부 맵과의 불일치 방지
+- **진행률 출력 스트림 (`rich`)**: `ProgressBar.Print`가 stdout → stderr로 출력
+- **`wcli` 종료 코드 (`cmd/wcli`)**: 플래그/검증 오류는 2, 그 외 오류는 1
+- **CI 게이트 정렬**: `lint` 잡(staticcheck) 추가, 테스트 단계 플래그를 `-race -parallel=8 -count=1`로 통일
+- **`DefaultLogger.MinLevel` 필드 의미 명확화 (`logging`)**: 생성 시 초기화용으로 문서화하고 실행 중 변경은 `SetMinLevel` 사용 안내
+- **테스트 규약 정리**: 루트/config/rich/logging/cmd 테스트를 `internal/testutil` 단언과 `t.Parallel()`로 전환(전역 상태를 쓰는 테스트는 사유와 함께 예외)
+
+### 수정 (Fixed)
+
+- **`Spinner.Stop` 동시성 수정 (`rich`)**: `animate` goroutine 종료를 기다린 뒤 출력해 data race·프레임 뒤늦은 출력·goroutine 누수 제거
+- **터미널 에코 복원 오류 처리 (`rich`)**: 복원 실패를 에러로 반환하고 `defer`로 복원
+- **설정 리로드 실패 무시 수정 (`config`)**: 파일 손상/파싱 실패를 콜백으로 전달
+- **설정 저장 close 오류 무시 수정 (`config`)**: `WriteDefault`가 flush 실패를 성공으로 보고하지 않도록 수정
+- **`ErrCommandNotFound` 계약 정합 (`command`)**: 실제로 래핑 반환해 `errors.Is` 동작, 제안 문구는 경계 출력으로 분리
+- **도움말 템플릿 오류 처리 (`help`)**: 렌더 오류를 `Execute`가 반환하고 중복 보고 제거
+- **플래그 변환 실패 처리 (`flag`)**: `wasSet`을 변환 성공 후에만 설정, `%w`로 원인 보존
+- **`Store` hook getter 레이스 수정 (`config`)**: 함수 포인터를 RLock 아래 스냅샷
+- **도움말 템플릿 캐시 상한 (`help`)**: 무제한 `sync.Map` → 최대 1024 상한
+- **명령 argv 로그 제거 (`command`)**: 시크릿 유출 방지를 위해 명령 이름과 인자 개수만 기록
+- **무효 hex 마크업 태그 정합 (`rich`)**: `Markup`과 `stripMarkup` 결과 일치
+- **`wcli doctor` I/O 주입 및 에러 처리 (`cmd/wcli`)**: 주입된 read/stat 사용, 권한 오류와 파일 부재 구분, 읽기 오류 래핑
+- **exported 심볼 문서 주석 보완**: `config.Store` 메서드 및 에러 타입 `Error`/`Unwrap` 문서화
+
 ## [v0.3.0] - 2026-12-30
 
 ### 추가 (Added)

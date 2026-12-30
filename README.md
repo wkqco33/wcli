@@ -13,7 +13,7 @@
 - **성능 최우선**: O(1) 커맨드 라우팅 맵, 정렬 캐시, 마크업 파싱 캐시
 - **데이터 중심**: 직관적인 `Command` 구조체로 명령어 트리 구성
 - **TDD 친화적 하네스**: 입출력 버퍼 캡처 및 제로 디펜던시 단언 헬퍼(`internal/testutil`) 내장
-- **완전한 테스트 격리**: 의존성 주입(DI) 기반으로 `t.Parallel()` 병렬 테스트 완벽 지원
+- **테스트 격리 하네스**: `internal/testutil` 출력 캡처와 주입 가능한 I/O 훅으로 전역 상태를 피하는 테스트 격리 지원(파일시스템·전역 변수에 의존하는 일부 테스트는 순차 실행)
 - **Rich 텍스트 출력**: 마크업 기반 터미널 컬러/스타일 + Spinner, ProgressBar, Table, Box 내장
 - **Cobra 호환 API**: `Persistent` 플래그/훅, 서브커맨드 별칭, `--name=value` 문법 등
 - **구조화된 에러 처리**: `FlagError`, `ValidationError`, `ConfigError` 등 정밀한 디버깅 및 세부 속성 추출 지원
