@@ -36,7 +36,7 @@ func main() {
 		PersistentPreRun: func(ctx *wcli.Context) error {
 			if verbose {
 				if dl, ok := ctx.Logger.(*logging.DefaultLogger); ok {
-					dl.MinLevel = logging.LevelDebug
+					dl.SetMinLevel(logging.LevelDebug)
 				}
 			}
 			return nil

@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -53,8 +54,22 @@ func main() {
 	rootCmd.AddCommand(buildInitCmd(), buildAddCmd(), buildDoctorCmd())
 
 	if err := rootCmd.Execute(os.Args[1:]); err != nil {
-		os.Exit(1)
+		os.Exit(exitCode(err))
 	}
+}
+
+// exitCode 명령 실행 오류를 프로세스 종료 코드로 변환합니다.
+// clig.dev 관례에 따라 사용법 오류(FlagError/ValidationError)는 2, 그 외 오류는 1입니다.
+func exitCode(err error) int {
+	if err == nil {
+		return 0
+	}
+	var flagErr *wcli.FlagError
+	var valErr *wcli.ValidationError
+	if errors.As(err, &flagErr) || errors.As(err, &valErr) || errors.Is(err, wcli.ErrCommandNotFound) {
+		return 2
+	}
+	return 1
 }
 
 func buildInitCmd() *wcli.Command {
@@ -230,8 +245,11 @@ func buildAddCmd() *wcli.Command {
 			fileName := cmdName + ".go"
 
 			// main.go 유무 체크하여 wcli 프로젝트인지 검증
-			if _, err := statFileFunc("main.go"); os.IsNotExist(err) {
-				return fmt.Errorf("wcli 프로젝트의 루트 디렉토리가 아닙니다 (main.go가 존재하지 않습니다)")
+			if _, err := statFileFunc("main.go"); err != nil {
+				if os.IsNotExist(err) {
+					return fmt.Errorf("wcli 프로젝트의 루트 디렉토리가 아닙니다 (main.go가 존재하지 않습니다)")
+				}
+				return fmt.Errorf("main.go 상태 확인 실패: %w", err)
 			}
 
 			structName := toCommandStructName(cmdName)
@@ -289,7 +307,7 @@ func renderToFile(fileName, tmplStr string, data interface{}) error {
 func injectCommandToMain(structName string) error {
 	content, err := readFileFunc("main.go")
 	if err != nil {
-		return err
+		return fmt.Errorf("main.go 읽기 실패: %w", err)
 	}
 
 	mainStr := string(content)
@@ -367,14 +385,20 @@ func runDoctor() []checkResult {
 	// 1. main.go 존재 여부
 	if _, err := statFileFunc("main.go"); err == nil {
 		results = append(results, checkResult{"main.go 존재", "ok", "main.go 발견"})
-	} else {
+	} else if os.IsNotExist(err) {
 		results = append(results, checkResult{"main.go 존재", "fail", "main.go 없음 — wcli 프로젝트 루트가 아닌 것 같습니다"})
+	} else {
+		results = append(results, checkResult{"main.go 존재", "fail", "main.go 확인 오류: " + err.Error()})
 	}
 
 	// 2. go.mod 존재 + wcli 의존성 포함 여부
-	goModContent, err := os.ReadFile("go.mod")
+	goModContent, err := readFileFunc("go.mod")
 	if err != nil {
-		results = append(results, checkResult{"go.mod 존재", "fail", "go.mod 없음"})
+		if os.IsNotExist(err) {
+			results = append(results, checkResult{"go.mod 존재", "fail", "go.mod 없음"})
+		} else {
+			results = append(results, checkResult{"go.mod 존재", "fail", "go.mod 읽기 오류: " + err.Error()})
+		}
 	} else {
 		results = append(results, checkResult{"go.mod 존재", "ok", "go.mod 발견"})
 		if strings.Contains(string(goModContent), "wkqco33/wcli") {
@@ -396,17 +420,19 @@ func runDoctor() []checkResult {
 			}
 			replacePath := parts[len(parts)-1]
 			if strings.HasPrefix(replacePath, ".") || strings.HasPrefix(replacePath, "/") {
-				if _, err := os.Stat(replacePath); err == nil {
+				if _, err := statFileFunc(replacePath); err == nil {
 					results = append(results, checkResult{"replace 경로 유효성", "ok", replacePath + " 존재"})
-				} else {
+				} else if os.IsNotExist(err) {
 					results = append(results, checkResult{"replace 경로 유효성", "fail", replacePath + " 경로를 찾을 수 없습니다"})
+				} else {
+					results = append(results, checkResult{"replace 경로 유효성", "fail", replacePath + " 경로 확인 오류: " + err.Error()})
 				}
 			}
 		}
 	}
 
 	// 4. main.go 에 wcliCommandsMarker 존재 여부
-	mainContent, err := os.ReadFile("main.go")
+	mainContent, err := readFileFunc("main.go")
 	if err == nil {
 		if strings.Contains(string(mainContent), wcliCommandsMarker) {
 			results = append(results, checkResult{"wcli:commands 마커", "ok", "main.go에 마커 존재"})
