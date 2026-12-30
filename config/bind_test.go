@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/wkqco33/wcli/config"
+	"github.com/wkqco33/wcli/internal/testutil"
 )
 
 type testBindConfig struct {
@@ -20,69 +21,48 @@ type testBindConfig struct {
 	} `wcli:"DATABASE"`
 }
 
+// 작업 디렉토리의 고정 파일 경로와 전역 config 상태를 사용하므로 t.Parallel을 사용하지 않습니다.
 func TestLoadDotEnvAndYAML(t *testing.T) {
 	resetConfigState(t)
 	dotenvContent := "PORT=9090\nDATABASE_USER=admin\n"
-	if err := os.WriteFile(".test_bind.env", []byte(dotenvContent), 0644); err != nil {
-		t.Fatal(err)
-	}
+	testutil.AssertNoError(t, os.WriteFile(".test_bind.env", []byte(dotenvContent), 0644))
 	defer os.Remove(".test_bind.env")
 
 	yamlContent := "HOST: example.com\nDEBUG: true\nDATABASE:\n  PASS: secret\n"
-	if err := os.WriteFile("test_bind.yaml", []byte(yamlContent), 0644); err != nil {
-		t.Fatal(err)
-	}
+	testutil.AssertNoError(t, os.WriteFile("test_bind.yaml", []byte(yamlContent), 0644))
 	defer os.Remove("test_bind.yaml")
 
 	var cfg testBindConfig
-	if err := config.Load(&cfg,
+	err := config.Load(&cfg,
 		config.WithDotEnv(".test_bind.env"),
 		config.WithFiles("test_bind.yaml"),
-	); err != nil {
-		t.Fatalf("Load 실패: %v", err)
-	}
+	)
+	testutil.AssertNoError(t, err, "Load 실패")
 
-	if cfg.Port != 9090 {
-		t.Errorf("Port: 예상 9090, 실제 %d", cfg.Port)
-	}
-	if cfg.Host != "example.com" {
-		t.Errorf("Host: 예상 example.com, 실제 %s", cfg.Host)
-	}
-	if !cfg.Debug {
-		t.Errorf("Debug: 예상 true, 실제 %v", cfg.Debug)
-	}
-	if cfg.Timeout != 30.5 {
-		t.Errorf("Timeout: 예상 30.5, 실제 %f", cfg.Timeout)
-	}
-	if cfg.DB.User != "admin" {
-		t.Errorf("DB.User: 예상 admin, 실제 %s", cfg.DB.User)
-	}
-	if cfg.DB.Pass != "secret" {
-		t.Errorf("DB.Pass: 예상 secret, 실제 %s", cfg.DB.Pass)
-	}
+	testutil.AssertEqualf(t, cfg.Port, 9090, "Port 값 불일치")
+	testutil.AssertEqualf(t, cfg.Host, "example.com", "Host 값 불일치")
+	testutil.AssertTrue(t, cfg.Debug, "Debug는 true여야 함")
+	testutil.AssertEqualf(t, cfg.Timeout, 30.5, "Timeout 값 불일치")
+	testutil.AssertEqualf(t, cfg.DB.User, "admin", "DB.User 값 불일치")
+	testutil.AssertEqualf(t, cfg.DB.Pass, "secret", "DB.Pass 값 불일치")
 }
 
+// 작업 디렉토리의 고정 파일 경로와 전역 config 상태를 사용하므로 t.Parallel을 사용하지 않습니다.
 func TestLoadTOML(t *testing.T) {
 	resetConfigState(t)
 	tomlContent := "PORT = 8888\n[DATABASE]\nUSER = \"root\"\n"
-	if err := os.WriteFile("test_bind.toml", []byte(tomlContent), 0644); err != nil {
-		t.Fatal(err)
-	}
+	testutil.AssertNoError(t, os.WriteFile("test_bind.toml", []byte(tomlContent), 0644))
 	defer os.Remove("test_bind.toml")
 
 	var cfg testBindConfig
-	if err := config.Load(&cfg, config.WithFiles("test_bind.toml")); err != nil {
-		t.Fatalf("Load 실패: %v", err)
-	}
+	err := config.Load(&cfg, config.WithFiles("test_bind.toml"))
+	testutil.AssertNoError(t, err, "Load 실패")
 
-	if cfg.Port != 8888 {
-		t.Errorf("Port: 예상 8888, 실제 %d", cfg.Port)
-	}
-	if cfg.DB.User != "root" {
-		t.Errorf("DB.User: 예상 root, 실제 %s", cfg.DB.User)
-	}
+	testutil.AssertEqualf(t, cfg.Port, 8888, "Port 값 불일치")
+	testutil.AssertEqualf(t, cfg.DB.User, "root", "DB.User 값 불일치")
 }
 
+// 프로세스 환경변수(os.Setenv)와 전역 config 상태를 사용하므로 t.Parallel을 사용하지 않습니다.
 func TestLoadEnvWithPrefix(t *testing.T) {
 	resetConfigState(t)
 	os.Setenv("WCLI_TEST_PORT", "1234")
@@ -98,18 +78,14 @@ func TestLoadEnvWithPrefix(t *testing.T) {
 	}
 
 	var cfg envCfg
-	if err := config.Load(&cfg, config.WithEnv(), config.WithPrefix("WCLI_TEST")); err != nil {
-		t.Fatalf("Load 실패: %v", err)
-	}
+	err := config.Load(&cfg, config.WithEnv(), config.WithPrefix("WCLI_TEST"))
+	testutil.AssertNoError(t, err, "Load 실패")
 
-	if cfg.Port != 1234 {
-		t.Errorf("Port: 예상 1234, 실제 %d", cfg.Port)
-	}
-	if cfg.DB.User != "env_user" {
-		t.Errorf("DB.User: 예상 env_user, 실제 %s", cfg.DB.User)
-	}
+	testutil.AssertEqualf(t, cfg.Port, 1234, "Port 값 불일치")
+	testutil.AssertEqualf(t, cfg.DB.User, "env_user", "DB.User 값 불일치")
 }
 
+// 전역 config 상태를 사용하므로 t.Parallel을 사용하지 않습니다.
 func TestWriteDefault(t *testing.T) {
 	resetConfigState(t)
 	type defaultCfg struct {
@@ -118,48 +94,40 @@ func TestWriteDefault(t *testing.T) {
 	}
 
 	tmpFile, err := os.CreateTemp("", "defaults-*.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
+	testutil.AssertNoError(t, err, "임시 파일 생성 실패")
 	tmpFile.Close()
 	defer os.Remove(tmpFile.Name())
 
 	var cfg defaultCfg
-	if err := config.WriteDefault(&cfg, tmpFile.Name()); err != nil {
-		t.Fatalf("WriteDefault 실패: %v", err)
-	}
+	testutil.AssertNoError(t, config.WriteDefault(&cfg, tmpFile.Name()), "WriteDefault 실패")
 
 	info, err := os.Stat(tmpFile.Name())
-	if err != nil || info.Size() == 0 {
-		t.Errorf("WriteDefault로 생성된 파일이 비어있음")
-	}
+	testutil.AssertNoError(t, err, "WriteDefault 결과 파일 stat 실패")
+	testutil.AssertTrue(t, info.Size() > 0, "WriteDefault로 생성된 파일이 비어있음")
 }
 
+// 전역 config 상태를 사용하므로 t.Parallel을 사용하지 않습니다.
 func TestLoad_NilTarget(t *testing.T) {
 	resetConfigState(t)
 	err := config.Load(nil)
-	if err == nil {
-		t.Fatal("nil target에서 에러가 발생해야 합니다")
-	}
+	testutil.AssertError(t, err, "nil target에서 에러가 발생해야 합니다")
 }
 
+// 전역 config 상태를 사용하므로 t.Parallel을 사용하지 않습니다.
 func TestLoad_NonPointer(t *testing.T) {
 	resetConfigState(t)
 	type cfg struct{ Port int }
 	err := config.Load(cfg{})
-	if err == nil {
-		t.Fatal("비포인터 target에서 에러가 발생해야 합니다")
-	}
+	testutil.AssertError(t, err, "비포인터 target에서 에러가 발생해야 합니다")
 }
 
+// 작업 디렉토리의 고정 파일 경로와 전역 config 상태를 사용하므로 t.Parallel을 사용하지 않습니다.
 func TestLoadPointer(t *testing.T) {
 	resetConfigState(t)
 	// TEMP는 Windows에서 항상 설정되는 환경변수(임시 디렉토리 경로)이므로
 	// 환경변수와 충돌하지 않는 RATIO 태그를 사용한다.
 	yamlContent := "PORT: 9090\nRATIO: 0.85\nSTOP: AI assistant\n"
-	if err := os.WriteFile("test_pointer.yaml", []byte(yamlContent), 0644); err != nil {
-		t.Fatal(err)
-	}
+	testutil.AssertNoError(t, os.WriteFile("test_pointer.yaml", []byte(yamlContent), 0644))
 	defer os.Remove("test_pointer.yaml")
 
 	type ptrCfg struct {
@@ -170,51 +138,38 @@ func TestLoadPointer(t *testing.T) {
 	}
 
 	var cfg ptrCfg
-	if err := config.Load(&cfg, config.WithFiles("test_pointer.yaml")); err != nil {
-		t.Fatalf("Load 실패: %v", err)
-	}
+	err := config.Load(&cfg, config.WithFiles("test_pointer.yaml"))
+	testutil.AssertNoError(t, err, "Load 실패")
 
-	if cfg.Port == nil || *cfg.Port != 9090 {
-		t.Errorf("Port: 예상 9090, 실제 %v", cfg.Port)
-	}
-	if cfg.Temp == nil || *cfg.Temp != 0.85 {
-		t.Errorf("Temp: 예상 0.85, 실제 %v", cfg.Temp)
-	}
-	if cfg.Stop == nil || *cfg.Stop != "AI assistant" {
-		t.Errorf("Stop: 예상 'AI assistant', 실제 %v", cfg.Stop)
-	}
-	if cfg.Seed != nil {
-		t.Errorf("Seed: 지정하지 않았으므로 nil이어야 함, 실제 %v", cfg.Seed)
-	}
+	testutil.AssertTrue(t, cfg.Port != nil, "Port는 지정되어야 함")
+	testutil.AssertEqualf(t, *cfg.Port, 9090, "Port 값 불일치")
+	testutil.AssertTrue(t, cfg.Temp != nil, "Temp는 지정되어야 함")
+	testutil.AssertEqualf(t, *cfg.Temp, 0.85, "Temp 값 불일치")
+	testutil.AssertTrue(t, cfg.Stop != nil, "Stop은 지정되어야 함")
+	testutil.AssertEqualf(t, *cfg.Stop, "AI assistant", "Stop 값 불일치")
+	testutil.AssertTruef(t, cfg.Seed == nil, "Seed: 지정하지 않았으므로 nil이어야 함, 실제 %v", cfg.Seed)
 }
 
+// 작업 디렉토리의 고정 파일 경로와 전역 config 상태를 사용하므로 t.Parallel을 사용하지 않습니다.
 func TestLoadCaseInsensitivity(t *testing.T) {
 	resetConfigState(t)
 	yamlContent := "host: case.example.com\ndebug: false\ndatabase:\n  pass: example-password\n"
-	if err := os.WriteFile("test_case.yaml", []byte(yamlContent), 0644); err != nil {
-		t.Fatal(err)
-	}
+	testutil.AssertNoError(t, os.WriteFile("test_case.yaml", []byte(yamlContent), 0644))
 	defer os.Remove("test_case.yaml")
 
 	var cfg testBindConfig
-	if err := config.Load(&cfg, config.WithFiles("test_case.yaml")); err != nil {
-		t.Fatalf("Load 실패: %v", err)
-	}
+	err := config.Load(&cfg, config.WithFiles("test_case.yaml"))
+	testutil.AssertNoError(t, err, "Load 실패")
 
-	if cfg.Host != "case.example.com" {
-		t.Errorf("Host (소문자 파싱/대문자 바인딩): 예상 case.example.com, 실제 %s", cfg.Host)
-	}
-	if cfg.DB.Pass != "example-password" {
-		t.Errorf("DB.Pass (소문자 중첩 파싱): 예상 example-password, 실제 %s", cfg.DB.Pass)
-	}
+	testutil.AssertEqualf(t, cfg.Host, "case.example.com", "Host (소문자 파싱/대문자 바인딩) 값 불일치")
+	testutil.AssertEqualf(t, cfg.DB.Pass, "example-password", "DB.Pass (소문자 중첩 파싱) 값 불일치")
 }
 
+// 작업 디렉토리의 고정 파일 경로와 전역 config 상태를 사용하므로 t.Parallel을 사용하지 않습니다.
 func TestLoadSliceBinding(t *testing.T) {
 	resetConfigState(t)
 	yamlContent := "ips: 127.0.0.1, 10.0.0.1, 192.168.0.1\nports: 80, 443, 8080\n"
-	if err := os.WriteFile("test_slice.yaml", []byte(yamlContent), 0644); err != nil {
-		t.Fatal(err)
-	}
+	testutil.AssertNoError(t, os.WriteFile("test_slice.yaml", []byte(yamlContent), 0644))
 	defer os.Remove("test_slice.yaml")
 
 	type sliceCfg struct {
@@ -223,22 +178,18 @@ func TestLoadSliceBinding(t *testing.T) {
 	}
 
 	var cfg sliceCfg
-	if err := config.Load(&cfg, config.WithFiles("test_slice.yaml")); err != nil {
-		t.Fatalf("Load 실패: %v", err)
-	}
+	err := config.Load(&cfg, config.WithFiles("test_slice.yaml"))
+	testutil.AssertNoError(t, err, "Load 실패")
 
 	expectedIPs := []string{"127.0.0.1", "10.0.0.1", "192.168.0.1"}
-	if !reflect.DeepEqual(cfg.IPs, expectedIPs) {
-		t.Errorf("IPs 바인딩 실패: %v, 기대: %v", cfg.IPs, expectedIPs)
-	}
+	testutil.AssertTruef(t, reflect.DeepEqual(cfg.IPs, expectedIPs), "IPs 바인딩 실패: %v, 기대: %v", cfg.IPs, expectedIPs)
 
 	expectedPorts := []int{80, 443, 8080}
-	if !reflect.DeepEqual(cfg.Ports, expectedPorts) {
-		t.Errorf("Ports 바인딩 실패: %v, 기대: %v", cfg.Ports, expectedPorts)
-	}
+	testutil.AssertTruef(t, reflect.DeepEqual(cfg.Ports, expectedPorts), "Ports 바인딩 실패: %v, 기대: %v", cfg.Ports, expectedPorts)
 }
 
 // TestLoadSliceOfStructBinding YAML 리스트-오브-맵을 구조체 슬라이스로 바인딩하는 것을 검증합니다.
+// 작업 디렉토리의 고정 파일 경로와 전역 config 상태를 사용하므로 t.Parallel을 사용하지 않습니다.
 func TestLoadSliceOfStructBinding(t *testing.T) {
 	resetConfigState(t)
 	yamlContent := `
@@ -250,9 +201,7 @@ servers:
     host: example.com
     port: 9090
 `
-	if err := os.WriteFile("test_slice_struct.yaml", []byte(yamlContent), 0644); err != nil {
-		t.Fatal(err)
-	}
+	testutil.AssertNoError(t, os.WriteFile("test_slice_struct.yaml", []byte(yamlContent), 0644))
 	defer os.Remove("test_slice_struct.yaml")
 
 	type serverCfg struct {
@@ -265,22 +214,18 @@ servers:
 	}
 
 	var cfg sliceCfg
-	if err := config.Load(&cfg, config.WithFiles("test_slice_struct.yaml")); err != nil {
-		t.Fatalf("Load 실패: %v", err)
-	}
+	err := config.Load(&cfg, config.WithFiles("test_slice_struct.yaml"))
+	testutil.AssertNoError(t, err, "Load 실패")
 
-	if len(cfg.Servers) != 2 {
-		t.Fatalf("Servers 길이 불일치. 예상: 2, 실제: %d", len(cfg.Servers))
-	}
+	testutil.AssertLen(t, cfg.Servers, 2, "Servers 길이 불일치")
 	expected := []serverCfg{
 		{Name: "alpha", Host: "localhost", Port: 8080},
 		{Name: "beta", Host: "example.com", Port: 9090},
 	}
-	if !reflect.DeepEqual(cfg.Servers, expected) {
-		t.Errorf("Servers 바인딩 실패.\n실제: %+v\n기대: %+v", cfg.Servers, expected)
-	}
+	testutil.AssertTruef(t, reflect.DeepEqual(cfg.Servers, expected), "Servers 바인딩 실패.\n실제: %+v\n기대: %+v", cfg.Servers, expected)
 }
 
+// 작업 디렉토리의 고정 파일 경로와 전역 config 상태를 사용하므로 t.Parallel을 사용하지 않습니다.
 func TestLoadArrayBindingAcrossFormats(t *testing.T) {
 	tests := []struct {
 		name          string
@@ -325,25 +270,16 @@ func TestLoadArrayBindingAcrossFormats(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			resetConfigState(t)
-			if err := os.WriteFile(tt.path, []byte(tt.content), 0644); err != nil {
-				t.Fatal(err)
-			}
+			testutil.AssertNoError(t, os.WriteFile(tt.path, []byte(tt.content), 0644))
 			defer os.Remove(tt.path)
 
 			var cfg arrayCfg
-			if err := config.Load(&cfg, config.WithFiles(tt.path)); err != nil {
-				t.Fatalf("Load 실패: %v", err)
-			}
+			err := config.Load(&cfg, config.WithFiles(tt.path))
+			testutil.AssertNoError(t, err, "Load 실패")
 
-			if !reflect.DeepEqual(cfg.IPs, tt.expectedIPs) {
-				t.Fatalf("IPs 바인딩 실패: got=%v want=%v", cfg.IPs, tt.expectedIPs)
-			}
-			if !reflect.DeepEqual(cfg.Ports, tt.expectedPorts) {
-				t.Fatalf("Ports 바인딩 실패: got=%v want=%v", cfg.Ports, tt.expectedPorts)
-			}
-			if !reflect.DeepEqual(cfg.Empty, tt.expectedEmpty) {
-				t.Fatalf("Empty 바인딩 실패: got=%v want=%v", cfg.Empty, tt.expectedEmpty)
-			}
+			testutil.AssertTruef(t, reflect.DeepEqual(cfg.IPs, tt.expectedIPs), "IPs 바인딩 실패: got=%v want=%v", cfg.IPs, tt.expectedIPs)
+			testutil.AssertTruef(t, reflect.DeepEqual(cfg.Ports, tt.expectedPorts), "Ports 바인딩 실패: got=%v want=%v", cfg.Ports, tt.expectedPorts)
+			testutil.AssertTruef(t, reflect.DeepEqual(cfg.Empty, tt.expectedEmpty), "Empty 바인딩 실패: got=%v want=%v", cfg.Empty, tt.expectedEmpty)
 		})
 	}
 }
@@ -351,14 +287,13 @@ func TestLoadArrayBindingAcrossFormats(t *testing.T) {
 // TestLoadYAMLParseErrorPropagates YAML/TOML 파싱 실패 시 config.Load가 에러를
 // 삼키지 않고 실제로 반환하는지 확인합니다(loadBindSource 내부의 err 변수
 // 섀도잉으로 파싱 에러가 무시되던 회귀를 방지).
+// 작업 디렉토리의 고정 파일 경로와 전역 config 상태를 사용하므로 t.Parallel을 사용하지 않습니다.
 func TestLoadYAMLParseErrorPropagates(t *testing.T) {
 	resetConfigState(t)
 	// bufio.Scanner의 기본 토큰 한도(약 64KB)를 넘는 한 줄을 만들어
 	// parseYAMLContent가 scanner.Err()로 실제 에러를 반환하도록 강제한다.
 	tooLong := "name: " + strings.Repeat("x", 70000) + "\n"
-	if err := os.WriteFile("test_toolong.yaml", []byte(tooLong), 0644); err != nil {
-		t.Fatal(err)
-	}
+	testutil.AssertNoError(t, os.WriteFile("test_toolong.yaml", []byte(tooLong), 0644))
 	defer os.Remove("test_toolong.yaml")
 
 	type cfg struct {
@@ -366,7 +301,5 @@ func TestLoadYAMLParseErrorPropagates(t *testing.T) {
 	}
 	var c cfg
 	err := config.Load(&c, config.WithFiles("test_toolong.yaml"))
-	if err == nil {
-		t.Fatalf("파싱 실패가 예상되었지만 config.Load가 에러 없이 성공했습니다 (c=%+v)", c)
-	}
+	testutil.AssertErrorf(t, err, "파싱 실패가 예상되었지만 config.Load가 에러 없이 성공했습니다 (c=%+v)", c)
 }

@@ -3,34 +3,39 @@ package config
 import (
 	"fmt"
 	"os"
-	"sync"
 	"time"
 )
 
-// watcherMu WatchConfig/StopWatching 동기화용 뮤텍스
-var watcherMu sync.Mutex
-var watcherRunning bool
-var watcherStop chan struct{}
-
-// WatchConfig 설정 파일 변경을 폴링 방식으로 감시합니다.
-// 변경이 감지되면 ReadInConfig()를 다시 호출하고 callback을 실행합니다.
-// interval이 0이면 기본값 2초를 사용합니다.
+// WatchConfig 전역 저장소의 설정 파일 변경을 폴링 방식으로 감시합니다.
 // 이미 실행 중인 감시가 있으면 중단 후 새로 시작합니다.
 func WatchConfig(interval time.Duration, callback OnConfigChange) error {
-	watcherMu.Lock()
-	defer watcherMu.Unlock()
+	return globalStore.WatchConfig(interval, callback)
+}
 
-	if watcherRunning {
-		close(watcherStop)
-		watcherRunning = false
+// StopWatching 전역 저장소의 설정 파일 감시를 중단합니다.
+func StopWatching() {
+	globalStore.StopWatching()
+}
+
+// WatchConfig 설정 파일 변경을 폴링 방식으로 감시합니다.
+// 변경이 감지되면 이 Store의 ReloadConfig()를 다시 호출하고 결과 에러와 함께 callback을 실행합니다.
+// interval이 0이면 기본값 2초를 사용합니다.
+// 이미 실행 중인 감시가 있으면 중단 후 새로 시작합니다.
+func (s *Store) WatchConfig(interval time.Duration, callback OnConfigChange) error {
+	s.state.watchMu.Lock()
+	defer s.state.watchMu.Unlock()
+
+	if s.state.watchRunning {
+		close(s.state.watchStop)
+		s.state.watchRunning = false
 	}
 
-	globalStore.state.mu.RLock()
-	configPath := globalStore.state.configPath
-	globalStore.state.mu.RUnlock()
+	s.state.mu.RLock()
+	configPath := s.state.configPath
+	s.state.mu.RUnlock()
 
 	if configPath == "" {
-		return fmt.Errorf("config file path is not set")
+		return &Error{Op: "watch config", Err: fmt.Errorf("config file path is not set")}
 	}
 
 	if interval <= 0 {
@@ -38,8 +43,8 @@ func WatchConfig(interval time.Duration, callback OnConfigChange) error {
 	}
 
 	stopCh := make(chan struct{})
-	watcherStop = stopCh
-	watcherRunning = true
+	s.state.watchStop = stopCh
+	s.state.watchRunning = true
 
 	go func() {
 		lastMod := getFileModTime(configPath)
@@ -51,10 +56,16 @@ func WatchConfig(interval time.Duration, callback OnConfigChange) error {
 			case <-stopCh:
 				return
 			case <-ticker.C:
+				select {
+				case <-stopCh:
+					return
+				default:
+				}
 				if mod := getFileModTime(configPath); mod != lastMod {
 					lastMod = mod
-					if err := ReloadConfig(); err == nil && callback != nil {
-						callback()
+					err := s.ReloadConfig()
+					if callback != nil {
+						callback(err)
 					}
 				}
 			}
@@ -65,12 +76,12 @@ func WatchConfig(interval time.Duration, callback OnConfigChange) error {
 }
 
 // StopWatching 설정 파일 감시를 중단합니다.
-func StopWatching() {
-	watcherMu.Lock()
-	defer watcherMu.Unlock()
-	if watcherRunning {
-		close(watcherStop)
-		watcherRunning = false
+func (s *Store) StopWatching() {
+	s.state.watchMu.Lock()
+	defer s.state.watchMu.Unlock()
+	if s.state.watchRunning {
+		close(s.state.watchStop)
+		s.state.watchRunning = false
 	}
 }
 

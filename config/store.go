@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -67,33 +68,46 @@ func (s *Store) SetUserHomeDirFunc(fn func() (string, error)) {
 }
 
 func (s *Store) getLookupEnv() func(string) (string, bool) {
-	if s.state.lookupEnvFunc != nil {
-		return s.state.lookupEnvFunc
+	s.state.mu.RLock()
+	fn := s.state.lookupEnvFunc
+	s.state.mu.RUnlock()
+	if fn != nil {
+		return fn
 	}
 	return os.LookupEnv
 }
 
 func (s *Store) getReadFile() func(string) ([]byte, error) {
-	if s.state.readFileFunc != nil {
-		return s.state.readFileFunc
+	s.state.mu.RLock()
+	fn := s.state.readFileFunc
+	s.state.mu.RUnlock()
+	if fn != nil {
+		return fn
 	}
 	return os.ReadFile
 }
 
 func (s *Store) getStat() func(string) (os.FileInfo, error) {
-	if s.state.statFunc != nil {
-		return s.state.statFunc
+	s.state.mu.RLock()
+	fn := s.state.statFunc
+	s.state.mu.RUnlock()
+	if fn != nil {
+		return fn
 	}
 	return os.Stat
 }
 
 func (s *Store) getUserHomeDir() func() (string, error) {
-	if s.state.userHomeDirFunc != nil {
-		return s.state.userHomeDirFunc
+	s.state.mu.RLock()
+	fn := s.state.userHomeDirFunc
+	s.state.mu.RUnlock()
+	if fn != nil {
+		return fn
 	}
 	return os.UserHomeDir
 }
 
+// SetConfigFile 설정 파일 경로를 지정하고 확장자에 맞춰 설정 형식을 자동 판별합니다.
 func (s *Store) SetConfigFile(path string) {
 	s.state.mu.Lock()
 	defer s.state.mu.Unlock()
@@ -114,30 +128,35 @@ func (s *Store) SetConfigFile(path string) {
 	}
 }
 
+// SetConfigType 설정 파일 형식을 명시적으로 지정합니다 ("json", "ini", "yaml", "toml", "env").
 func (s *Store) SetConfigType(inType string) {
 	s.state.mu.Lock()
 	defer s.state.mu.Unlock()
 	s.state.configType = strings.ToLower(inType)
 }
 
+// SetEnvPrefix AutomaticEnv 조회 시 환경변수 키 앞에 붙일 접두사를 설정합니다.
 func (s *Store) SetEnvPrefix(prefix string) {
 	s.state.mu.Lock()
 	defer s.state.mu.Unlock()
 	s.state.envPrefix = strings.ToUpper(prefix)
 }
 
+// AutomaticEnv 설정 키 조회 시 대응하는 환경변수 값을 우선 사용하도록 활성화합니다.
 func (s *Store) AutomaticEnv() {
 	s.state.mu.Lock()
 	defer s.state.mu.Unlock()
 	s.state.autoEnv = true
 }
 
+// SetStrictParsing YAML/TOML/INI 파서의 엄격 모드를 설정합니다.
 func (s *Store) SetStrictParsing(strict bool) {
 	s.state.mu.Lock()
 	defer s.state.mu.Unlock()
 	s.state.strict = strict
 }
 
+// Reset 경로·형식·데이터·환경변수 연동을 포함한 설정 상태를 모두 초기화합니다.
 func (s *Store) Reset() {
 	s.state.mu.Lock()
 	defer s.state.mu.Unlock()
@@ -149,26 +168,29 @@ func (s *Store) Reset() {
 	s.state.strict = false
 }
 
+// ReadInConfig 지정된 설정 파일을 읽어 파싱 결과를 메모리에 적재합니다.
 func (s *Store) ReadInConfig() error {
+	// getReadFile은 mu.RLock을 잡으므로 쓰기 락 획득 전에 스냅샷한다.
+	readFile := s.getReadFile()
 	s.state.mu.Lock()
 	defer s.state.mu.Unlock()
 
 	if s.state.configPath == "" {
-		return fmt.Errorf("config file path is not set")
+		return &Error{Op: "read config", Err: fmt.Errorf("config file path is not set")}
 	}
 
-	readFile := s.getReadFile()
-	content, err := readFile(s.state.configPath)
+	path := s.state.configPath
+	configType := s.state.configType
+
+	content, err := readFile(path)
 	if err != nil {
-		return fmt.Errorf("read config file error: %w", err)
+		return &Error{Op: "read config", Path: path, Type: configType, Err: err}
 	}
 
 	var parsed map[string]any
-	switch s.state.configType {
+	switch configType {
 	case "json":
-		if err := json.Unmarshal(content, &parsed); err != nil {
-			return fmt.Errorf("parse json config error: %w", err)
-		}
+		err = json.Unmarshal(content, &parsed)
 	case "ini":
 		parsed, err = parseINIContent(string(content), s.state.strict)
 	case "yaml", "yml":
@@ -178,20 +200,31 @@ func (s *Store) ReadInConfig() error {
 	case "env":
 		parsed, err = parseDotEnvContent(string(content))
 	default:
-		return fmt.Errorf("unsupported config type: %q", s.state.configType)
+		return &Error{Op: "read config", Path: path, Type: configType, Err: ErrUnsupportedType}
 	}
 	if err != nil {
-		return err
+		return parseError("parse "+configType+" config", path, configType, err)
 	}
 
 	s.state.data = NormalizeKeys(parsed).(map[string]any)
 	return nil
 }
 
+// ReloadConfig 현재 경로와 형식으로 설정 파일을 다시 읽어 기존 데이터를 교체합니다.
 func (s *Store) ReloadConfig() error {
-	return s.ReadInConfig()
+	if err := s.ReadInConfig(); err != nil {
+		inner := &Error{Op: "reload config", Err: err}
+		var cfgErr *Error
+		if errors.As(err, &cfgErr) {
+			inner.Path = cfgErr.Path
+			inner.Type = cfgErr.Type
+		}
+		return inner
+	}
+	return nil
 }
 
+// AutoDiscoverConfig 지정 경로, 현재 디렉터리, 홈, /etc 순으로 설정 파일을 찾아 로드합니다.
 func (s *Store) AutoDiscoverConfig(appName string, extraPaths ...string) error {
 	candidates := make([]string, 0, len(extraPaths)+len(configExtensions)*2)
 
@@ -224,10 +257,13 @@ func (s *Store) AutoDiscoverConfig(appName string, extraPaths ...string) error {
 		}
 	}
 
-	return fmt.Errorf("config file not found (app: %s)", appName)
+	return &Error{Op: "discover config", Err: fmt.Errorf("config file not found (app: %s)", appName)}
 }
 
+// Get 점 표기법 키로 값을 조회하며 AutomaticEnv가 켜져 있으면 환경변수를 우선합니다.
 func (s *Store) Get(key string) any {
+	// getLookupEnv은 mu.RLock을 잡으므로 읽기 락 획득 전에 스냅샷한다.
+	lookup := s.getLookupEnv()
 	s.state.mu.RLock()
 	defer s.state.mu.RUnlock()
 
@@ -236,7 +272,6 @@ func (s *Store) Get(key string) any {
 		if s.state.envPrefix != "" {
 			envKey = s.state.envPrefix + "_" + envKey
 		}
-		lookup := s.getLookupEnv()
 		if envVal, exists := lookup(envKey); exists {
 			return envVal
 		}
@@ -244,12 +279,14 @@ func (s *Store) Get(key string) any {
 	return getNestedVal(s.state.data, key)
 }
 
+// Set 점 표기법 키에 값을 저장합니다.
 func (s *Store) Set(key string, value any) {
 	s.state.mu.Lock()
 	defer s.state.mu.Unlock()
 	setNestedMap(s.state.data, key, value)
 }
 
+// SetDefault 키에 값이 아직 없을 때만 기본값을 저장합니다.
 func (s *Store) SetDefault(key string, value any) {
 	s.state.mu.Lock()
 	defer s.state.mu.Unlock()
@@ -258,6 +295,7 @@ func (s *Store) SetDefault(key string, value any) {
 	}
 }
 
+// GetString 키 값을 문자열로 반환하며 없으면 빈 문자열을 반환합니다.
 func (s *Store) GetString(key string) string {
 	val := s.Get(key)
 	if val == nil {
@@ -266,6 +304,7 @@ func (s *Store) GetString(key string) string {
 	return fmt.Sprintf("%v", val)
 }
 
+// GetInt 키 값을 int로 변환해 반환하며 변환할 수 없으면 0을 반환합니다.
 func (s *Store) GetInt(key string) int {
 	val := s.Get(key)
 	if val == nil {
@@ -286,6 +325,7 @@ func (s *Store) GetInt(key string) int {
 	return 0
 }
 
+// GetBool 키 값을 bool로 변환해 반환하며 변환할 수 없으면 false를 반환합니다.
 func (s *Store) GetBool(key string) bool {
 	val := s.Get(key)
 	if val == nil {
@@ -302,6 +342,7 @@ func (s *Store) GetBool(key string) bool {
 	return false
 }
 
+// GetFloat64 키 값을 float64로 변환해 반환하며 변환할 수 없으면 0을 반환합니다.
 func (s *Store) GetFloat64(key string) float64 {
 	val := s.Get(key)
 	if val == nil {
@@ -322,6 +363,7 @@ func (s *Store) GetFloat64(key string) float64 {
 	return 0.0
 }
 
+// GetDuration 키 값을 time.Duration으로 변환해 반환하며 변환할 수 없으면 0을 반환합니다.
 func (s *Store) GetDuration(key string) time.Duration {
 	val := s.Get(key)
 	if val == nil {
@@ -344,6 +386,7 @@ func (s *Store) GetDuration(key string) time.Duration {
 	return 0
 }
 
+// GetStringSlice 키 값을 []string으로 반환하며 쉼표 구분 문자열도 분리합니다.
 func (s *Store) GetStringSlice(key string) []string {
 	val := s.Get(key)
 	if val == nil {

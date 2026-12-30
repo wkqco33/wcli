@@ -10,6 +10,7 @@ import (
 )
 
 // TestLoadEnvOverrideRequiresWithEnv WithEnv 없이 Load하면 OS 환경변수가 파일 값을 덮어쓰지 않아야 합니다.
+// 프로세스 환경변수(testutil.SetEnv)를 변경하므로 t.Parallel을 사용하지 않습니다.
 func TestLoadEnvOverrideRequiresWithEnv(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	testutil.AssertNoError(t, os.WriteFile(path, []byte("PORT: 8080\n"), 0644))

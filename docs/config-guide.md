@@ -139,6 +139,25 @@ if err := config.ReloadConfig(); err != nil {
 }
 ```
 
+#### 설정 파일 변경 감시 (`WatchConfig`)
+
+`WatchConfig`는 설정 파일의 modtime을 폴링으로 감시하고, 변경이 감지되면 리로드 결과를 `OnConfigChange func(err error)` 콜백으로 전달합니다.
+파일이 쓰기 중이거나 문법 오류로 리로드에 실패하면 콜백이 비-nil 에러를 받고 기존 설정은 그대로 유지됩니다.
+콜백에서 에러를 확인하지 않으면 실패가 조용히 묻히므로 반드시 처리하세요.
+
+```go
+if err := config.WatchConfig(2*time.Second, func(err error) {
+    if err != nil {
+        log.Printf("설정 리로드 실패(기존 설정 유지): %v", err)
+        return
+    }
+    log.Println("설정이 리로드되었습니다")
+}); err != nil {
+    os.Exit(1)
+}
+defer config.StopWatching()
+```
+
 ### 구조체 바인딩 (Load)
 
 설정 파일, `.env`, 환경변수 값을 구조체에 직접 바인딩합니다.
@@ -180,6 +199,7 @@ config.WriteDefault(&cfg, ".env")          // .env로 저장
 ### 인스턴스 기반 Store (전역 상태 분리)
 
 전역 `config` 상태 대신 독립 인스턴스를 사용하려면 `config.NewStore()`를 사용하세요.
+감시자 상태도 Store별로 관리되므로 `store.WatchConfig` / `store.StopWatching`을 사용하면 여러 Store를 독립적으로 감시할 수 있습니다.
 
 ```go
 store := config.NewStore()
@@ -188,4 +208,29 @@ store.SetStrictParsing(true)
 _ = store.ReadInConfig()
 
 host := store.GetString("app.host")
+
+_ = store.WatchConfig(2*time.Second, func(err error) {
+    if err != nil {
+        log.Printf("설정 리로드 실패: %v", err)
+    }
+})
+defer store.StopWatching()
+```
+
+### 설정 에러 처리
+
+설정 로드 실패는 작업(`Op`), 파일 경로(`Path`), 형식(`Type`) 컨텍스트를 가진 `*config.Error`로 래핑됩니다.
+`errors.Is`로 `config.ErrParse`(파싱 실패)와 `config.ErrUnsupportedType`(지원하지 않는 형식/확장자)을 구분할 수 있고, `errors.As`로 상세 컨텍스트를 꺼낼 수 있습니다.
+
+```go
+if err := store.ReadInConfig(); err != nil {
+    switch {
+    case errors.Is(err, config.ErrParse):
+        log.Printf("설정 파싱 실패: %v", err)
+    case errors.Is(err, config.ErrUnsupportedType):
+        log.Printf("지원하지 않는 설정 형식: %v", err)
+    default:
+        log.Printf("설정 로드 실패: %v", err)
+    }
+}
 ```

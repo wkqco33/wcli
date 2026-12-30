@@ -99,9 +99,7 @@ func TestInlineCommentsAreStripped(t *testing.T) {
 			s := readFromContent(tt.path, tt.content, false)
 			testutil.AssertNoError(t, s.ReadInConfig())
 			for key, want := range tt.want {
-				if !reflect.DeepEqual(s.Get(key), want) {
-					t.Errorf("%s 값 불일치: got=%v want=%v", key, s.Get(key), want)
-				}
+				testutil.AssertTruef(t, reflect.DeepEqual(s.Get(key), want), "%s 값 불일치: got=%v want=%v", key, s.Get(key), want)
 			}
 		})
 	}

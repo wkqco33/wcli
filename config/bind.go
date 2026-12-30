@@ -3,6 +3,7 @@ package config
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -141,7 +142,7 @@ func Load(target any, options ...BindOption) error {
 	for _, src := range loader.sources {
 		data, err := loadBindSource(src, loader.strict)
 		if err != nil {
-			if os.IsNotExist(err) {
+			if errors.Is(err, os.ErrNotExist) {
 				continue
 			}
 			return fmt.Errorf("failed to load source: %w", err)
@@ -178,47 +179,76 @@ func WriteDefault(target any, path string) error {
 func loadBindSource(src configSource, strict bool) (map[string]any, error) {
 	var raw map[string]any
 	var err error
+	configType := sourceTypeName(src.stype)
 	switch src.stype {
 	case sourceEnv:
 		raw, err = loadSystemEnv()
 	case sourceDotEnv:
 		raw, err = loadDotEnvFile(src.path)
+		if err != nil {
+			return nil, err
+		}
 	case sourceJSON:
-		content, readErr := os.ReadFile(src.path)
+		content, readErr := readSourceFile(src.path, configType)
 		if readErr != nil {
 			return nil, readErr
 		}
-		if err := json.Unmarshal(content, &raw); err != nil {
-			return nil, fmt.Errorf("parse json config error: %w", err)
-		}
+		err = json.Unmarshal(content, &raw)
 	case sourceYAML:
-		content, readErr := os.ReadFile(src.path)
+		content, readErr := readSourceFile(src.path, configType)
 		if readErr != nil {
 			return nil, readErr
 		}
 		raw, err = parseYAMLContent(string(content), strict)
 	case sourceTOML:
-		content, readErr := os.ReadFile(src.path)
+		content, readErr := readSourceFile(src.path, configType)
 		if readErr != nil {
 			return nil, readErr
 		}
 		raw, err = parseTOMLContent(string(content), strict)
 	case sourceINI:
-		content, readErr := os.ReadFile(src.path)
+		content, readErr := readSourceFile(src.path, configType)
 		if readErr != nil {
 			return nil, readErr
 		}
 		raw, err = parseINIContent(string(content), strict)
 	case sourceUnsupported:
-		return nil, fmt.Errorf("unsupported config file extension %q: %s", filepath.Ext(src.path), src.path)
+		return nil, &Error{Op: "load config", Path: src.path, Type: configTypeFromPath(src.path), Err: ErrUnsupportedType}
 	default:
-		return nil, fmt.Errorf("unsupported source type: %v", src.stype)
+		return nil, &Error{Op: "load config", Err: ErrUnsupportedType}
 	}
 
 	if err != nil {
-		return nil, err
+		return nil, parseError("parse "+configType+" config", src.path, configType, err)
 	}
 	return NormalizeKeys(raw).(map[string]any), nil
+}
+
+// sourceTypeName 설정 소스 유형의 표시 이름을 반환합니다.
+func sourceTypeName(st SourceType) string {
+	switch st {
+	case sourceEnv, sourceDotEnv:
+		return "env"
+	case sourceJSON:
+		return "json"
+	case sourceYAML:
+		return "yaml"
+	case sourceTOML:
+		return "toml"
+	case sourceINI:
+		return "ini"
+	default:
+		return "unsupported"
+	}
+}
+
+// readSourceFile 설정 소스 파일을 읽고 실패를 *Error로 감쌉니다.
+func readSourceFile(path, configType string) ([]byte, error) {
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return nil, &Error{Op: "read config", Path: path, Type: configType, Err: err}
+	}
+	return content, nil
 }
 
 func loadSystemEnv() (map[string]any, error) {
@@ -235,7 +265,7 @@ func loadSystemEnv() (map[string]any, error) {
 func loadDotEnvFile(path string) (map[string]any, error) {
 	file, err := openFileFunc(path)
 	if err != nil {
-		return nil, err
+		return nil, &Error{Op: "load dotenv file", Path: path, Err: err}
 	}
 	defer file.Close()
 
@@ -254,7 +284,10 @@ func loadDotEnvFile(path string) (map[string]any, error) {
 			data[key] = val
 		}
 	}
-	return data, scanner.Err()
+	if err := scanner.Err(); err != nil {
+		return nil, &Error{Op: "load dotenv file", Path: path, Err: err}
+	}
+	return data, nil
 }
 
 func mergeConfigMap(dst, src map[string]any) {

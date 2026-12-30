@@ -2,24 +2,22 @@ package config_test
 
 import (
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/wkqco33/wcli/config"
+	"github.com/wkqco33/wcli/internal/testutil"
 )
 
+// 전역 config store 상태를 사용하므로 t.Parallel을 사용하지 않습니다.
 func TestStrictParsingINIErrorIncludesLine(t *testing.T) {
 	resetConfigState(t)
 	tmpFile, err := os.CreateTemp("", "strict-*.ini")
-	if err != nil {
-		t.Fatal(err)
-	}
+	testutil.AssertNoError(t, err, "임시 파일 생성 실패")
 	defer os.Remove(tmpFile.Name())
 
 	content := "ok=value\ninvalid_line\n"
-	if _, err := tmpFile.Write([]byte(content)); err != nil {
-		t.Fatal(err)
-	}
+	_, err = tmpFile.Write([]byte(content))
+	testutil.AssertNoError(t, err, "임시 파일 쓰기 실패")
 	tmpFile.Close()
 
 	config.SetConfigFile(tmpFile.Name())
@@ -27,19 +25,14 @@ func TestStrictParsingINIErrorIncludesLine(t *testing.T) {
 	config.SetStrictParsing(true)
 
 	err = config.ReadInConfig()
-	if err == nil {
-		t.Fatal("엄격 모드에서 INI 구문 오류가 감지되어야 함")
-	}
-	if !strings.Contains(err.Error(), "line 2") {
-		t.Fatalf("에러에 줄 번호가 포함되어야 함: %v", err)
-	}
+	testutil.AssertError(t, err, "엄격 모드에서 INI 구문 오류가 감지되어야 함")
+	testutil.AssertContains(t, err.Error(), "line 2", "에러에 줄 번호가 포함되어야 함")
 }
 
+// 작업 디렉토리의 고정 파일 경로와 전역 config 상태를 사용하므로 t.Parallel을 사용하지 않습니다.
 func TestLoadWithStrictParsing(t *testing.T) {
 	resetConfigState(t)
-	if err := os.WriteFile("strict.yaml", []byte("app:\n  ok: yes\n  bad\n"), 0644); err != nil {
-		t.Fatal(err)
-	}
+	testutil.AssertNoError(t, os.WriteFile("strict.yaml", []byte("app:\n  ok: yes\n  bad\n"), 0644))
 	defer os.Remove("strict.yaml")
 
 	type cfg struct {
@@ -49,12 +42,8 @@ func TestLoadWithStrictParsing(t *testing.T) {
 	}
 	var c cfg
 	err := config.Load(&c, config.WithFiles("strict.yaml"), config.WithStrictParsing(true))
-	if err == nil {
-		t.Fatal("엄격 모드에서 YAML 구문 오류가 감지되어야 함")
-	}
-	if !strings.Contains(err.Error(), "line 3") {
-		t.Fatalf("에러에 줄 번호가 포함되어야 함: %v", err)
-	}
+	testutil.AssertError(t, err, "엄격 모드에서 YAML 구문 오류가 감지되어야 함")
+	testutil.AssertContains(t, err.Error(), "line 3", "에러에 줄 번호가 포함되어야 함")
 }
 
 func TestStoreIsolation(t *testing.T) {
@@ -65,12 +54,10 @@ func TestStoreIsolation(t *testing.T) {
 	s1.Set("app.name", "one")
 	s2.Set("app.name", "two")
 
-	if got := s1.GetString("app.name"); got != "one" {
-		t.Fatalf("s1 격리 실패: %s", got)
-	}
-	if got := s2.GetString("app.name"); got != "two" {
-		t.Fatalf("s2 격리 실패: %s", got)
-	}
+	got1 := s1.GetString("app.name")
+	testutil.AssertEqualf(t, got1, "one", "s1 격리 실패")
+	got2 := s2.GetString("app.name")
+	testutil.AssertEqualf(t, got2, "two", "s2 격리 실패")
 }
 
 func TestStore_DependencyInjection(t *testing.T) {
@@ -89,12 +76,10 @@ func TestStore_DependencyInjection(t *testing.T) {
 	s.SetEnvPrefix("MYAPP")
 	s.AutomaticEnv()
 
-	if got := s.GetString("database.host"); got != "10.0.0.1" {
-		t.Fatalf("주입된 mock Env 조회 실패. got: %s", got)
-	}
-	if got := s.GetInt("port"); got != 9000 {
-		t.Fatalf("주입된 mock Env Int 조회 실패. got: %d", got)
-	}
+	gotHost := s.GetString("database.host")
+	testutil.AssertEqualf(t, gotHost, "10.0.0.1", "주입된 mock Env 조회 실패")
+	gotPort := s.GetInt("port")
+	testutil.AssertEqualf(t, gotPort, 9000, "주입된 mock Env Int 조회 실패")
 
 	// 가상 파일 리더 주입
 	mockFiles := map[string]string{
@@ -107,11 +92,8 @@ func TestStore_DependencyInjection(t *testing.T) {
 		return nil, os.ErrNotExist
 	})
 	s.SetConfigFile("/virtual/app.json")
-	if err := s.ReadInConfig(); err != nil {
-		t.Fatalf("가상 파일 읽기 실패: %v", err)
-	}
+	testutil.AssertNoError(t, s.ReadInConfig(), "가상 파일 읽기 실패")
 
-	if got := s.GetString("server.name"); got != "virtual-srv" {
-		t.Fatalf("가상 파일 내용 조회 실패. got: %s", got)
-	}
+	gotName := s.GetString("server.name")
+	testutil.AssertEqualf(t, gotName, "virtual-srv", "가상 파일 내용 조회 실패")
 }

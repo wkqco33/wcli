@@ -19,6 +19,9 @@ type configStore struct {
 	readFileFunc    func(string) ([]byte, error)
 	statFunc        func(string) (os.FileInfo, error)
 	userHomeDirFunc func() (string, error)
+	watchMu         sync.Mutex
+	watchRunning    bool
+	watchStop       chan struct{}
 }
 
 func newConfigStore() *configStore {
@@ -130,5 +133,5 @@ func AutoDiscoverConfig(appName string, extraPaths ...string) error {
 	return globalStore.AutoDiscoverConfig(appName, extraPaths...)
 }
 
-// OnConfigChange 설정 파일 변경 시 호출될 콜백 타입
-type OnConfigChange func()
+// OnConfigChange 설정 파일 변경 시 호출될 콜백 타입. 리로드 결과 에러를 전달합니다(성공 시 nil).
+type OnConfigChange func(err error)
