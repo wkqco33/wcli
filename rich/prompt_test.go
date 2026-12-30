@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wkqco33/wcli/internal/testutil"
 	"github.com/wkqco33/wcli/rich"
 )
 
@@ -147,6 +148,42 @@ func TestFPasswordPrompt(t *testing.T) {
 	}
 	if result != "mysecret" {
 		t.Errorf("비밀번호 값 기대: mysecret, 실제: %q", result)
+	}
+}
+
+func TestFPasswordPrompt_PreservesSpaces(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{
+			name:  "앞뒤 공백 보존",
+			input: "  secret  \n",
+			want:  "  secret  ",
+		},
+		{
+			name:  "CRLF 줄바꿈만 제거하고 공백 보존",
+			input: " secret\r\n",
+			want:  " secret",
+		},
+		{
+			name:  "일반 비밀번호",
+			input: "secret\n",
+			want:  "secret",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			in := strings.NewReader(tt.input)
+			var out bytes.Buffer
+			result, err := rich.FPasswordPrompt(&out, in, "비밀번호")
+			testutil.AssertNoError(t, err)
+			testutil.AssertEqual(t, result, tt.want)
+		})
 	}
 }
 

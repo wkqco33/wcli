@@ -148,12 +148,13 @@ func tableRow(row []string, widths []int, cols int, aligns []Align) string {
 		if i < len(row) {
 			val = row[i]
 		}
-		visualLen := DisplayWidth(stripMarkup(val))
+		stripped := stripMarkup(val)
+		visualLen := DisplayWidth(stripped)
 
-		// 열 너비 초과 시 말줄임
+		// 열 너비 초과 시 말줄임 (마크업 태그가 제거된 표시 텍스트 기준으로 자름)
 		if visualLen > widths[i] {
-			val = truncateDisplay(val, widths[i])
-			visualLen = widths[i]
+			val = truncateDisplay(stripped, widths[i])
+			visualLen = DisplayWidth(val)
 		}
 
 		padding := widths[i] - visualLen
@@ -182,8 +183,8 @@ func truncateDisplay(s string, maxWidth int) string {
 	if maxWidth <= 1 {
 		return ""
 	}
-	// 말줄임표(…)는 표시 폭 2
-	ellipsisWidth := 2
+	// 말줄임표(…)의 표시 폭은 runeWidth로 계산 (1칸)
+	ellipsisWidth := runeWidth('…')
 	keepWidth := maxWidth - ellipsisWidth
 	if keepWidth <= 0 {
 		return "…"

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wkqco33/wcli/internal/testutil"
 	"github.com/wkqco33/wcli/rich"
 )
 
@@ -83,6 +84,50 @@ func TestTable_Render(t *testing.T) {
 				t.Errorf("줄 %d 표시폭=%d, 기대=%d (%q)", i, w, want, l)
 			}
 		}
+	})
+}
+
+// TestTable_TruncationWidthAlignment SetMaxWidth로 셀을 축약한 경우에도
+// 모든 행의 표시 폭이 구분선과 일치하는지 확인합니다. 마크업 셀과 전각 문자
+// 셀이 모두 포함됩니다.
+func TestTable_TruncationWidthAlignment(t *testing.T) {
+	t.Parallel()
+
+	assertRowsMatchSeparator := func(t *testing.T, output string) {
+		t.Helper()
+		lines := strings.Split(strings.TrimRight(output, "\n"), "\n")
+		testutil.AssertTrue(t, len(lines) >= 3, "테이블 출력이 너무 짧음")
+		want := rich.DisplayWidth(lines[0])
+		for i, l := range lines {
+			testutil.AssertEqualf(t, rich.DisplayWidth(l), want, "줄 %d 표시폭이 구분선과 다름: %q", i, l)
+		}
+	}
+
+	t.Run("마크업 셀 축약", func(t *testing.T) {
+		var buf strings.Builder
+		tbl := rich.NewTable("A", "B")
+		tbl.AddRow("x", "[green]abcdefghij[/green]")
+		tbl.AddRow("y", "1234567890")
+		tbl.SetMaxWidth(14)
+		tbl.Render(&buf)
+
+		output := buf.String()
+		testutil.AssertNotContains(t, output, "[green]")
+		testutil.AssertContains(t, output, "…")
+		assertRowsMatchSeparator(t, output)
+	})
+
+	t.Run("전각 문자 셀 축약", func(t *testing.T) {
+		var buf strings.Builder
+		tbl := rich.NewTable("이름", "설명")
+		tbl.AddRow("김철수", "한글텍스트가아주길게이어집니다")
+		tbl.AddRow("홍길동", "짧음")
+		tbl.SetMaxWidth(30)
+		tbl.Render(&buf)
+
+		output := buf.String()
+		testutil.AssertContains(t, output, "…")
+		assertRowsMatchSeparator(t, output)
 	})
 }
 

@@ -84,18 +84,20 @@ func (s *Spinner) Start(text string) {
 		return
 	}
 	s.running = true
-	s.mu.Unlock()
 
-	// 비터미널 환경: 정적 텍스트 한 줄 출력 후 종료
+	// 비터미널 환경: 정적 텍스트 한 줄 출력 후 종료 (goroutine 없음, done도 nil)
 	if !shouldColor(s.out) {
+		s.mu.Unlock()
 		Fprintln(s.out, "%s...", text)
 		return
 	}
 
+	// running=true와 같은 락 구간에서 done을 생성해야 Stop이 항상
+	// 실제로 시작된 goroutine의 채널만 닫을 수 있다.
 	done := make(chan struct{})
-	s.mu.Lock()
 	s.done = done
 	s.mu.Unlock()
+
 	go s.animate(done)
 }
 
@@ -108,19 +110,19 @@ func (s *Spinner) Stop(msg string) {
 		return
 	}
 	s.running = false
+	done := s.done
+	s.done = nil
+	s.mu.Unlock()
 
-	// 비터미널 환경은 goroutine이 없으므로 메시지만 출력
-	if !shouldColor(s.out) {
-		s.mu.Unlock()
+	// 비터미널 환경(goroutine이 시작되지 않음): 메시지만 출력
+	if done == nil {
 		if msg != "" {
 			Fprintln(s.out, "%s", msg)
 		}
 		return
 	}
 
-	close(s.done)
-	s.done = nil
-	s.mu.Unlock()
+	close(done)
 
 	// 현재 줄 지우고 완료 메시지 출력
 	fmt.Fprint(s.out, "\r\033[K")

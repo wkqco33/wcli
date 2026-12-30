@@ -125,8 +125,20 @@ func stripMarkup(text string) string {
 					result.Reset()
 					result.WriteString(resultStr[:len(resultStr)-1])
 				}
+				if inTag {
+					// 미완성 태그 조각을 먼저 리터럴로 확정한 뒤 이스케이프된 '['를 출력한다
+					result.WriteRune('[')
+					result.WriteString(strings.TrimSuffix(currentTag.String(), "\\"))
+					inTag = false
+					currentTag.Reset()
+				}
 				result.WriteRune('[')
 				continue
+			}
+			if inTag {
+				// 태그 도중 다시 '['가 나오면 직전까지의 미완성 조각을 리터럴로 확정한다
+				result.WriteRune('[')
+				result.WriteString(currentTag.String())
 			}
 			inTag = true
 			currentTag.Reset()
@@ -156,6 +168,11 @@ func stripMarkup(text string) string {
 		} else {
 			result.WriteRune(char)
 		}
+	}
+	// 닫히지 않은 태그는 알 수 없는 태그와 동일하게 리터럴로 복원
+	if inTag {
+		result.WriteRune('[')
+		result.WriteString(currentTag.String())
 	}
 	return result.String()
 }
@@ -236,8 +253,20 @@ func Markup(text string) string {
 					result.Reset()
 					result.WriteString(resultStr[:len(resultStr)-1])
 				}
+				if inTag {
+					// 미완성 태그 조각을 먼저 리터럴로 확정한 뒤 이스케이프된 '['를 출력한다
+					result.WriteRune('[')
+					result.WriteString(strings.TrimSuffix(currentTag.String(), "\\"))
+					inTag = false
+					currentTag.Reset()
+				}
 				result.WriteRune('[')
 				continue
+			}
+			if inTag {
+				// 태그 도중 다시 '['가 나오면 직전까지의 미완성 조각을 리터럴로 확정한다
+				result.WriteRune('[')
+				result.WriteString(currentTag.String())
 			}
 			inTag = true
 			currentTag.Reset()
@@ -286,6 +315,11 @@ func Markup(text string) string {
 		} else {
 			result.WriteRune(char)
 		}
+	}
+	// 닫히지 않은 태그는 알 수 없는 태그와 동일하게 리터럴로 복원
+	if inTag {
+		result.WriteRune('[')
+		result.WriteString(currentTag.String())
 	}
 
 	if len(activeTags) > 0 {

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wkqco33/wcli/internal/testutil"
 	"github.com/wkqco33/wcli/rich"
 )
 
@@ -124,6 +125,74 @@ func TestFprintln_NonTagBracketsPreserved(t *testing.T) {
 	}
 }
 
+// TestStripMarkup_UnterminatedTag 닫히지 않은 '[' 이후의 텍스트가 유실되지 않고
+// 리터럴로 보존되는지 확인합니다. bytes.Buffer는 비터미널이므로 Fprintln이
+// 내부적으로 stripMarkup을 사용합니다.
+func TestStripMarkup_UnterminatedTag(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{
+			name:  "닫히지 않은 대괄호 이후 텍스트 보존",
+			input: "값: [1, 2",
+			want:  "값: [1, 2",
+		},
+		{
+			name:  "태그처럼 보이는 미완성 조각도 보존",
+			input: "값: [bold",
+			want:  "값: [bold",
+		},
+		{
+			name:  "앞의 정상 태그는 제거되고 미완성 조각만 보존",
+			input: "값: [red]에러[/red] [안닫힘",
+			want:  "값: 에러 [안닫힘",
+		},
+		{
+			name:  "알려진 태그 출력은 기존과 동일",
+			input: "[bold]강조[/bold] 일반",
+			want:  "강조 일반",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			rich.Fprintln(&buf, "%s", tt.input)
+			got := strings.TrimRight(buf.String(), "\n")
+			testutil.AssertEqual(t, got, tt.want)
+		})
+	}
+}
+
+func TestMarkup_UnterminatedTag(t *testing.T) {
+	t.Parallel()
+
+	testutil.AssertEqual(t, rich.Markup("값: [1, 2"), "값: [1, 2")
+	testutil.AssertEqual(t, rich.Markup("값: [bold"), "값: [bold")
+
+	// 알려진 태그의 기존 출력은 변하지 않아야 함
+	testutil.AssertEqual(t, rich.Markup("[red]에러[/red]"), "\033[31m에러\033[0m")
+}
+
+// TestSprint_UnterminatedTag NoColor 전역 변수를 전환하므로 다른 테스트와
+// 병렬로 실행하지 않고, t.Cleanup으로 원래 값으로 복원합니다.
+func TestSprint_UnterminatedTag(t *testing.T) {
+	orig := rich.NoColor
+	t.Cleanup(func() { rich.NoColor = orig })
+
+	rich.NoColor = false
+	testutil.AssertEqual(t, rich.Sprint("값: [1, 2"), "값: [1, 2")
+	testutil.AssertEqual(t, rich.Sprint("[red]에러[/red]"), "\033[31m에러\033[0m")
+
+	rich.NoColor = true
+	testutil.AssertEqual(t, rich.Sprint("값: [1, 2"), "값: [1, 2")
+	testutil.AssertEqual(t, rich.Sprint("[red]에러[/red]"), "에러")
+}
+
 func TestEscapeMarkup(t *testing.T) {
 	// 이스케이프하지 않으면 "[red]"처럼 실제 태그명과 우연히 일치하는 리터럴
 	// 텍스트가 Markup()에 의해 ANSI 코드로 둔갑해 원래 글자가 사라진다.
@@ -204,4 +273,20 @@ func TestMarkup_TrueColorStrip(t *testing.T) {
 	if !strings.Contains(got, "컬러") || !strings.Contains(got, "256색") {
 		t.Errorf("컬러 태그 내 텍스트는 보존되어야 함: %q", got)
 	}
+}
+
+// TestUnterminatedMarkupMultipleBrackets 미종료 '[' 뒤에 또 '['가 와도 앞선 텍스트가 유실되지 않아야 합니다.
+func TestUnterminatedMarkupMultipleBrackets(t *testing.T) {
+	t.Parallel()
+
+	in := "값: [a[b"
+	testutil.AssertEqual(t, rich.Sprint("%s", in), in)
+}
+
+// TestEscapedBracketInsideOpenTag 미완성 태그 안의 이스케이프된 '['가 텍스트 순서를 유지해야 합니다.
+func TestEscapedBracketInsideOpenTag(t *testing.T) {
+	t.Parallel()
+
+	in := `[a\[b`
+	testutil.AssertEqual(t, rich.Sprint("%s", in), `[a[b`)
 }

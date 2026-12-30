@@ -14,21 +14,21 @@ import (
 func readPasswordNoEcho() (string, error) {
 	fd := int(os.Stdin.Fd())
 	if !isTerminalFD(fd) {
-		return readLine(getLineReader(os.Stdin))
+		return readLineRaw(getLineReader(os.Stdin))
 	}
 
 	termios, err := getTermios(fd)
 	if err != nil {
-		return readLine(getLineReader(os.Stdin))
+		return readLineRaw(getLineReader(os.Stdin))
 	}
 
 	newTermios := *termios
 	newTermios.Lflag &^= syscall.ECHO
 	if err := setTermios(fd, &newTermios); err != nil {
-		return readLine(getLineReader(os.Stdin))
+		return readLineRaw(getLineReader(os.Stdin))
 	}
 
-	line, err := readLine(getLineReader(os.Stdin))
+	line, err := readLineRaw(getLineReader(os.Stdin))
 
 	setTermios(fd, termios)
 	fmt.Fprintln(os.Stderr)

@@ -29,7 +29,7 @@ func FPasswordPrompt(out io.Writer, in io.Reader, label string) (string, error) 
 	if f, ok := in.(*os.File); ok && isTerminalFDFunc(int(f.Fd())) {
 		return readPasswordNoEchoFunc()
 	}
-	return readLine(getLineReader(in))
+	return readLineRaw(getLineReader(in))
 }
 
 // Prompt 레이블을 출력하고 os.Stdin에서 한 줄 입력을 받습니다.
@@ -152,11 +152,21 @@ func getLineReader(in io.Reader) *bufio.Reader {
 	return actual.(*bufio.Reader)
 }
 
-// readLine r에서 한 줄을 읽어 공백을 제거한 후 반환합니다.
+// readLine r에서 한 줄을 읽어 앞뒤 공백을 제거한 후 반환합니다.
 func readLine(r *bufio.Reader) (string, error) {
+	line, err := readLineRaw(r)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(line), nil
+}
+
+// readLineRaw r에서 한 줄을 읽고 줄바꿈(\r\n)만 제거해 반환합니다.
+// 비밀번호처럼 앞뒤 공백이 값의 일부인 입력에 사용합니다.
+func readLineRaw(r *bufio.Reader) (string, error) {
 	line, err := r.ReadString('\n')
 	if err != nil && line == "" {
 		return "", err
 	}
-	return strings.TrimSpace(line), nil
+	return strings.TrimRight(line, "\r\n"), nil
 }

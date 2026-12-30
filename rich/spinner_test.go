@@ -3,10 +3,12 @@ package rich_test
 import (
 	"bytes"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/wkqco33/wcli/internal/testutil"
 	"github.com/wkqco33/wcli/rich"
 )
 
@@ -97,6 +99,48 @@ func TestSpinner_TerminalAnimateRace(t *testing.T) {
 	time.Sleep(20 * time.Millisecond) // animate goroutine이 최소 몇 회 틱 하도록 대기
 	s.UpdateText("변경됨")
 	s.Stop("완료")
+}
+
+// TestSpinner_NoColorToggle Start와 Stop 사이에 NoColor가 바뀌어도 패닉이나
+// goroutine 누수 없이 동작하는지 확인합니다. NoColor 전역 변수를 전환하므로
+// 다른 테스트와 병렬로 실행하지 않고 t.Cleanup으로 원래 값으로 복원합니다.
+func TestSpinner_NoColorToggle(t *testing.T) {
+	f, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	if err != nil {
+		t.Skipf("%s 열기 실패, 스킵: %v", os.DevNull, err)
+	}
+	defer f.Close()
+
+	orig := rich.NoColor
+	t.Cleanup(func() { rich.NoColor = orig })
+
+	// Start는 비터미널 경로(goroutine 없음), Stop은 컬러 경로 → done이 nil이어도 패닉 없음
+	t.Run("Start비터미널_Stop컬러", func(t *testing.T) {
+		rich.NoColor = true
+		s := rich.NewSpinner(f)
+		s.Start("비터미널 시작")
+		rich.NoColor = false
+		testutil.AssertNotPanics(t, func() { s.Stop("완료") })
+	})
+
+	// Start는 컬러 경로(goroutine 생성), Stop은 비터미널 경로 → goroutine이 정상 종료
+	t.Run("Start컬러_Stop비터미널", func(t *testing.T) {
+		runtime.GC()
+		base := runtime.NumGoroutine()
+		rich.NoColor = false
+		s := rich.NewSpinner(f)
+		s.SetStyle(rich.SpinnerStyle{Frames: []string{"A"}, Interval: time.Millisecond})
+		s.Start("컬러 시작")
+		rich.NoColor = true
+		s.Stop("완료")
+
+		deadline := time.Now().Add(2 * time.Second)
+		for runtime.NumGoroutine() > base && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+		}
+		testutil.AssertTruef(t, runtime.NumGoroutine() <= base,
+			"Stop 후 animate goroutine이 종료되지 않음 (base=%d, now=%d)", base, runtime.NumGoroutine())
+	})
 }
 
 func TestSpinner_CustomStyle(t *testing.T) {

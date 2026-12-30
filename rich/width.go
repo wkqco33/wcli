@@ -38,7 +38,10 @@ func isWide(r rune) bool {
 		r >= 0xFF00 && r <= 0xFF60,   // 전각 형태
 		r >= 0xFFE0 && r <= 0xFFE6,   // 전각 기호
 		r >= 0x1F000 && r <= 0x1FAFF, // 이모지
-		r >= 0x2600 && r <= 0x27BF:   // 기타 기호/딩뱃
+		r >= 0x231A && r <= 0x231B,   // 시계/모래시계
+		r >= 0x23E9 && r <= 0x23EC,   // 미디어 제어 기호
+		r >= 0x25FD && r <= 0x25FE,   // 기하 도형
+		r >= 0x2B1B && r <= 0x2B1C:   // 사각형 블록
 		return true
 	}
 	return false
