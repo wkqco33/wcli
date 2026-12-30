@@ -16,11 +16,19 @@ Global rules apply by default (evidence/reporting, irreversible actions, secrets
 
 ```
 wcli/
-├── command.go, flag.go, error.go, help.go, help_template.go, completion.go  # core CLI routing & flag engine
+├── command.go, command_route.go, command_suggest.go  # command tree, subcommand routing, help detection, suggestions
+├── flag.go, flag_parse.go, flag_validate.go          # flag model/registration, parsing, validation & constraints
+├── error.go, help.go, help_template.go, completion.go # typed errors, help rendering, shell completion
 ├── config/                        # config loader (JSON, YAML, TOML, INI, ENV)
-│   ├── config.go                  # package-level wrapper
+│   ├── config.go                  # package-level wrapper & format registry
 │   ├── store.go                   # isolated instance-based Store (NewStore, SetLookupEnv)
-│   └── bind.go                    # struct tag binding (`wcli` tag)
+│   ├── bind.go                    # struct binding entry (Load, With* options, source loading, WriteDefault)
+│   ├── bind_struct.go             # reflection binding & default extraction
+│   ├── bind_save.go               # YAML/TOML/.env writers
+│   ├── parse.go                   # scalar/array, comment & nested-map helpers
+│   ├── parse_yaml.go              # YAML parser
+│   ├── parse_formats.go           # INI / TOML / .env parsers
+│   └── watch.go                   # WatchConfig polling watcher
 ├── logging/                       # lightweight console logging & markup
 ├── rich/                          # terminal styling, width, prompt, table, box, spinner, progress
 ├── internal/testutil/             # TDD harness & assertion helpers

@@ -28,6 +28,60 @@
   - Windows에서 go.mod replace 경로가 백슬래시(`./vendor\wcli`)로 생성되던 문제 해결
 - **`TestLoadPointer` Windows 환경변수 충돌 수정 (`config`)**
   - `TEMP` 태그가 Windows에서 항상 설정되는 환경변수와 충돌해 YAML 값을 덮어쓰던 문제를 `RATIO` 태그로 변경해 해결
+- **`WithFiles` 파일 형식 확장 및 검증 (`config`)**
+  - `.ini`/`.cfg`/`.conf`와 `.env` 파일을 소스로 지원
+  - 지원하지 않는 확장자는 조용히 무시하지 않고 경로를 포함한 에러로 실패
+- **환경변수 바인딩 동작 정리 (`config`, `flag`)**
+  - `Load`의 시스템 환경변수 덮어쓰기는 `WithEnv()`를 지정한 경우에만 적용
+  - 환경변수에서 온 `[]string` 플래그는 콤마로 분리해 기본값을 대체(CLI 입력은 기존처럼 기본값에 추가)
+- **플래그 그룹 제약 API 변경 (`flag`)**
+  - `MarkFlagsMutuallyExclusive`/`MarkFlagsRequiredTogether`가 미등록 플래그 이름에 대해 `*FlagError`를 반환
+- **대용량 파일 책임 단위 분할 (동작 변경 없음)**
+  - 루트 패키지: `flag.go` → `flag.go`/`flag_parse.go`/`flag_validate.go`, `command.go` → `command.go`/`command_route.go`/`command_suggest.go`
+  - `config`: `config.go` → `config.go`/`watch.go`/`parse.go`/`parse_yaml.go`/`parse_formats.go`, `bind.go` → `bind.go`/`bind_struct.go`/`bind_save.go`
+  - 테스트 파일도 책임별로 분할(`command_route_test.go`, `flag_validate_test.go`, `flag_constraints_test.go`, `config_store_test.go`)
+
+### 수정 (Fixed)
+
+- **INI 파서 패닉 수정 (`config`)**
+  - 값이 따옴표 한 글자(`name = "`)일 때 슬라이스 범위를 벗어나 프로세스가 패닉하던 문제 수정
+- **인라인 주석 처리 (`config`)**
+  - YAML/TOML/.env는 공백 뒤 `#`, INI는 공백 뒤 `;` 인라인 주석을 제거(따옴표 내부와 단어 내부 `#`은 보존)
+  - TOML `[db] # 주석` 처럼 섹션 헤더에 붙은 주석도 처리
+- **YAML 리스트 스칼라 오파싱 수정 (`config`)**
+  - `- http://localhost:3000` 처럼 콜론을 포함한 스칼라가 맵 아이템으로 파싱되던 문제 수정
+- **TOML 파서 수정 (`config`)**
+  - `[ db ]` 섹션 이름의 내부 공백 제거, 점 표기 키(`a.b = x`)를 중첩 맵으로 저장, strict 모드에서 `[[...]]` 거부
+- **YAML 문서 표식 허용 (`config`)**
+  - strict 모드에서 `---`/`...` 줄을 파싱 오류로 처리하지 않고 건너뜀
+- **`WatchConfig` 중복 감시자 수정 (`config`)**
+  - 재호출 시 이전 감시 goroutine이 종료되지 않고 콜백이 중복 실행되던 문제 수정
+- **`FlagSet` 병합 시 주입 getter 유실 수정 (`flag`)**
+  - `SetLookupEnv`/`SetConfigGetter`로 주입한 함수가 서브커맨드 병합 과정에서 기본값으로 덮이던 문제 수정
+- **서브커맨드 라우팅 오탐 수정 (`command`)**
+  - 알 수 없는 비-플래그 인자 뒤에 오는 서브커맨드로 라우팅되던 문제 수정
+- **근접 positional 오탐 수정 (`command`)**
+  - `Run`이 정의된 커맨드에서 서브커맨드와 유사한 인자가 unknown command로 거부되던 문제 수정
+- **비결정적 제안/오류 순서 수정 (`command`, `flag`)**
+  - `Did you mean?` 제안과 환경변수/설정 검증 오류 선택을 이름순으로 정렬해 재현 가능하게 변경
+- **결합 단축 플래그 도움말 처리 (`command`, `flag`)**
+  - `-vh` 처럼 `h`가 포함된 결합 단축 플래그가 `unknown flag: -h`로 실패하던 문제 수정
+- **빈 도움말 섹션 수정 (`help`)**
+  - 모든 서브커맨드가 그룹에 속할 때 빈 `Available Commands:` 헤더가 출력되던 문제 수정
+- **미종료 마크업 텍스트 유실 수정 (`rich`)**
+  - 짝 없는 `[` 이후의 텍스트가 출력에서 사라지던 문제 수정(리터럴로 복원)
+- **`Spinner.Stop` 패닉 및 goroutine 누수 수정 (`rich`)**
+  - 터미널/`NoColor` 상태가 Start와 Stop 사이에 달라질 때 nil 채널 close 패닉 또는 goroutine 누수가 발생하던 문제 수정
+- **테이블 잘림 정렬 수정 (`rich`)**
+  - 말줄임표 실제 표시 폭을 사용하고 마크업 셀은 태그를 제거한 뒤 잘라 테두리와 행 폭이 어긋나지 않도록 수정
+- **기호 표시 폭 수정 (`rich`)**
+  - `✓`, `★` 등 U+2600–U+27BF 기호를 1칸으로 계산해 박스/테이블 테두리 어긋남 수정
+- **비밀번호 프롬프트 수정 (`rich`)**
+  - Windows 콘솔에서 에코를 끄고 원래 모드로 복원하도록 구현, 앞뒤 공백이 있는 비밀번호가 보존되도록 줄바꿈만 제거
+- **비 linux/darwin 빌드 지원 (`rich`)**
+  - freebsd/openbsd 등에서 컴파일되지 않던 터미널 판별/비밀번호 읽기 폴백 추가
+- **`wcli init` 상대 lib-path 정규화 (`cmd/wcli`)**
+  - `--lib-path wcli` 같은 상대 경로가 `./` 접두 없이 `go.mod` replace에 들어가 생성된 프로젝트가 빌드 실패하던 문제 수정
 
 ## [v0.2.0] - 2026-08-18
 
