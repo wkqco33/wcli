@@ -184,7 +184,9 @@ help 출력 시 상속된 플래그는 `Global Flags:` 섹션으로 분리 표�
 > **플래그 위치:** persistent 플래그는 서브커맨드 앞이나 뒤 어디에든 둘 수 있습니다.
 > `app --config x.yaml get nodes` 와 `app get nodes --config x.yaml` 모두 동일하게 동작합니다.
 > 서브커맨드 앞에 온 플래그는 서브커맨드가 직접 파싱하므로, 해당 플래그는 persistent로 등록해야 합니다.
-> `--version`/`--help`/`-h`가 서브커맨드보다 앞에 오면 현재 커맨드가 처리합니다.
+> `--version`/`--help`/`-h`(또는 `h`가 포함된 결합 단축 플래그)가 서브커맨드보다 앞에 오면 현재 커맨드가 처리합니다.
+> 서브커맨드는 플래그 뒤에만 올 수 있으므로, 첫 번째 비-플래그 인자가 서브커맨드가 아니면 뒤에 서브커맨드 이름이 와도 라우팅하지 않습니다.
+> 커맨드에 `Run`이 정의돼 있으면 서브커맨드와 유사한 인자도 unknown command 제안 대신 `Run`의 positional로 전달됩니다.
 
 ### 필수 플래그 & 검증
 
@@ -212,12 +214,14 @@ app --output=file.txt --count=5 --verbose=false
 app -abc                 # -a -b -c (모두 bool)
 app -vofile.txt          # -v(bool) + -o=file.txt
 app -vo file.txt         # -v(bool) + -o file.txt
+app -vh                  # -v(bool) + -h(도움말 요청)
 
 # -- 종결자: 이후 모든 인자는 플래그로 해석하지 않음
 app --name foo -- --not-a-flag positional-arg
 ```
 
 > 다중 문자 단축키(예: `Shorthand: "vv"`)가 등록돼 있으면 결합 분해보다 우선합니다.
+> 결합 단축 플래그에 `h`가 포함되면 도움말 요청으로 처리되며, 비-bool 플래그 뒤에 붙은 값(-ohelp)은 도움말로 보지 않습니다.
 
 ## 출력 제어
 

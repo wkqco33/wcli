@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/wkqco33/wcli"
+	"github.com/wkqco33/wcli/internal/testutil"
 )
 
 func TestCustomHelpTemplate(t *testing.T) {
@@ -201,4 +202,25 @@ func TestCustomHelpTemplateFlagFields(t *testing.T) {
 	if !strings.Contains(out, "Flag: name (n), Type: string, Required: true, Usage: 사용자 이름") {
 		t.Errorf("커스텀 템플릿 플래그 필드 렌더링 실패, 실제 출력: %q", out)
 	}
+}
+
+// TestAllGroupedSubcommandsHelp 모든 서브커맨드가 그룹에 속하면 Available Commands 헤더를
+// 출력하지 않고, 그룹 목록과 하단 --help 안내 문구는 유지한다.
+func TestAllGroupedSubcommandsHelp(t *testing.T) {
+	t.Parallel()
+
+	root := &wcli.Command{Use: "app", Short: "테스트 앱"}
+	root.AddCommand(&wcli.Command{Use: "deploy", Short: "배포", GroupName: "배포 관리"})
+	root.AddCommand(&wcli.Command{Use: "rollback", Short: "롤백", GroupName: "배포 관리"})
+
+	var buf bytes.Buffer
+	root.OutWriter = &buf
+	root.Help()
+	out := buf.String()
+
+	testutil.AssertNotContains(t, out, "Available Commands")
+	testutil.AssertContains(t, out, "배포 관리:")
+	testutil.AssertContains(t, out, "deploy")
+	testutil.AssertContains(t, out, `Use "app [command] --help"`)
+	testutil.AssertContains(t, out, "for more information about a command")
 }

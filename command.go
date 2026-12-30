@@ -216,8 +216,9 @@ func (c *Command) execute(ctx *Context) error {
 		}
 
 		// 1-1. commandMap miss + 서브커맨드가 있을 때 퍼지 매칭 제안
+		// Run이 정의돼 있으면 토큰을 positional로 실행할 수 있으므로 제안 에러로 막지 않는다.
 		input := ctx.Args[0]
-		if len(c.commands) > 0 && len(input) > 0 && input[0] != '-' {
+		if c.Run == nil && len(c.commands) > 0 && len(input) > 0 && input[0] != '-' {
 			if suggestions := suggestCommands(input, c.commandMap); len(suggestions) > 0 {
 				return fmt.Errorf("unknown command %q\n\nDid you mean?\n  %s",
 					input, strings.Join(suggestions, "\n  "))
@@ -338,75 +339,6 @@ func (c *Command) tryRoute(ctx *Context) (bool, error) {
 	return false, nil
 }
 
-// findSubcommandIndex args에서 서브커맨드(이름 또는 별칭)의 위치를 찾아 반환합니다.
-// 비-bool 플래그의 값으로 소비되는 토큰은 건너뜁니다. 서브커맨드가 없으면 -1을 반환합니다.
-// `--` 종결자 이후의 인자는 서브커맨드로 해석하지 않습니다.
-func (c *Command) findSubcommandIndex(combined *FlagSet, args []string) int {
-	skipNext := false
-	for i, arg := range args {
-		if skipNext {
-			skipNext = false
-			continue
-		}
-		if arg == "--" {
-			return -1
-		}
-		// --version/--help/-h는 이 커맨드가 처리해야 하는 특수 플래그이므로,
-		// 서브커맨드보다 앞에 있으면 라우팅하지 않고 현재 커맨드가 처리하도록 한다.
-		if arg == "--version" || arg == "--help" || arg == "-h" {
-			return -1
-		}
-		if strings.HasPrefix(arg, "--") && !strings.Contains(arg, "=") {
-			name := arg[2:]
-			if combined != nil {
-				if flag, ok := combined.flags[name]; ok && flag.Type != TypeBool {
-					skipNext = true
-				}
-			}
-		} else if strings.HasPrefix(arg, "-") && len(arg) == 2 && !strings.Contains(arg, "=") {
-			short := arg[1:]
-			if combined != nil {
-				if flag, ok := combined.shorts[short]; ok && flag.Type != TypeBool {
-					skipNext = true
-				}
-			}
-		} else if _, ok := c.commandMap[arg]; ok {
-			return i
-		}
-	}
-	return -1
-}
-
-// buildCombinedFlagSet 조상의 persistent 플래그 + 자신의 persistent 플래그 + 로컬 플래그를
-// 하나의 FlagSet으로 병합하여 반환합니다. 플래그가 없으면 nil 반환.
-func (c *Command) buildCombinedFlagSet() *FlagSet {
-	combined := NewFlagSet()
-	hasAny := false
-
-	// 조상의 persistent 플래그 (루트 → 부모 순서로 병합)
-	for _, anc := range c.ancestors() {
-		if anc.persistentFlags != nil {
-			combined.merge(anc.persistentFlags)
-			hasAny = true
-		}
-	}
-	// 자신의 persistent 플래그
-	if c.persistentFlags != nil {
-		combined.merge(c.persistentFlags)
-		hasAny = true
-	}
-	// 자신의 로컬 플래그
-	if c.flags != nil {
-		combined.merge(c.flags)
-		hasAny = true
-	}
-
-	if !hasAny {
-		return nil
-	}
-	return combined
-}
-
 // ancestors 루트부터 부모까지의 조상 커맨드를 순서대로 반환합니다.
 func (c *Command) ancestors() []*Command {
 	// 역순으로 수집 후 제자리 뒤집기: O(n) (prepend 방식의 O(n²) 개선)
@@ -449,141 +381,7 @@ func (c *Command) collectPersistentPostRuns() []func(*Context) error {
 	return hooks
 }
 
-// isVersionRequested args에서 --version 플래그를 감지합니다.
-// 비-bool 플래그의 값으로 사용된 경우는 무시합니다.
-func (c *Command) isVersionRequested(combined *FlagSet, args []string) bool {
-	return c.scanForFlag(combined, args, func(arg string) bool {
-		return arg == "--version"
-	})
-}
-
-// isHelpRequested args에서 -h/--help 플래그를 감지합니다.
-// 비-bool 플래그의 값으로 사용된 경우는 무시합니다.
-func (c *Command) isHelpRequested(combined *FlagSet, args []string) bool {
-	return c.scanForFlag(combined, args, func(arg string) bool {
-		return arg == "-h" || arg == "--help"
-	})
-}
-
-// scanForFlag args를 순회하며 match가 true를 반환하는 인자가 있는지 확인합니다.
-// `--` 종결자 이후는 무시하고, 비-bool 플래그의 값으로 소비되는 토큰도 건너뜁니다.
-func (c *Command) scanForFlag(combined *FlagSet, args []string, match func(arg string) bool) bool {
-	skipNext := false
-	for _, arg := range args {
-		if skipNext {
-			skipNext = false
-			continue
-		}
-		if arg == "--" {
-			return false
-		}
-		if match(arg) {
-			return true
-		}
-		if strings.HasPrefix(arg, "--") && !strings.Contains(arg, "=") {
-			name := arg[2:]
-			if combined != nil {
-				if flag, ok := combined.flags[name]; ok && flag.Type != TypeBool {
-					skipNext = true
-				}
-			}
-		} else if strings.HasPrefix(arg, "-") && len(arg) == 2 && !strings.Contains(arg, "=") {
-			short := arg[1:]
-			if combined != nil {
-				if flag, ok := combined.shorts[short]; ok && flag.Type != TypeBool {
-					skipNext = true
-				}
-			}
-		}
-	}
-	return false
-}
-
-// inheritedPersistentFlags 조상들의 persistent 플래그 목록을 반환합니다 (help 출력용).
-func (c *Command) inheritedPersistentFlags() []*Flag {
-	combined := NewFlagSet()
-	for _, anc := range c.ancestors() {
-		if anc.persistentFlags != nil {
-			combined.merge(anc.persistentFlags)
-		}
-	}
-	return combined.All()
-}
-
 // Help 도움말을 os.Stdout(또는 OutWriter)에 출력합니다.
 func (c *Command) Help() {
 	c.help(c.outWriter())
-}
-
-// levenshtein 두 문자열 간의 편집 거리(Levenshtein distance)를 계산합니다.
-// rolling array 방식으로 O(m*n) 시간, O(min(m,n)) 공간을 사용합니다.
-func levenshtein(a, b string) int {
-	ra, rb := []rune(a), []rune(b)
-	if len(ra) < len(rb) {
-		ra, rb = rb, ra
-	}
-	// rb가 더 짧거나 같은 길이
-	prev := make([]int, len(rb)+1)
-	for j := range prev {
-		prev[j] = j
-	}
-	for i := 1; i <= len(ra); i++ {
-		curr := make([]int, len(rb)+1)
-		curr[0] = i
-		for j := 1; j <= len(rb); j++ {
-			cost := 1
-			if ra[i-1] == rb[j-1] {
-				cost = 0
-			}
-			del := prev[j] + 1
-			ins := curr[j-1] + 1
-			sub := prev[j-1] + cost
-			curr[j] = min3(del, ins, sub)
-		}
-		prev = curr
-	}
-	return prev[len(rb)]
-}
-
-func min3(a, b, c int) int {
-	if a < b {
-		if a < c {
-			return a
-		}
-		return c
-	}
-	if b < c {
-		return b
-	}
-	return c
-}
-
-// suggestCommands input 과 유사한 커맨드 이름 목록을 반환합니다.
-// 편집 거리 임계값: min(2, len(input)/2)
-func suggestCommands(input string, cmdMap map[string]*Command) []string {
-	if len(input) == 0 {
-		return nil
-	}
-	threshold := len(input) / 2
-	if threshold > 2 {
-		threshold = 2
-	}
-	if threshold == 0 {
-		threshold = 1
-	}
-
-	// 중복 제거를 위해 커맨드 이름 집합 구성
-	seen := make(map[string]bool)
-	var suggestions []string
-	for _, cmd := range cmdMap {
-		name := cmd.Name()
-		if seen[name] {
-			continue
-		}
-		seen[name] = true
-		if levenshtein(input, name) <= threshold {
-			suggestions = append(suggestions, name)
-		}
-	}
-	return suggestions
 }

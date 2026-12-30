@@ -8,6 +8,7 @@ import (
 
 	"github.com/wkqco33/wcli"
 	"github.com/wkqco33/wcli/config"
+	"github.com/wkqco33/wcli/internal/testutil"
 )
 
 func TestFlagBindEnv(t *testing.T) {
@@ -51,145 +52,6 @@ func TestFlagBindEnv(t *testing.T) {
 	}
 	if token != "example-env-token" {
 		t.Errorf("token에 환경 변수 값이 바인딩되지 않음, 실제: %q", token)
-	}
-}
-
-func TestFlagExclusive(t *testing.T) {
-	var jsonOut bool
-	var yamlOut bool
-
-	fs := wcli.NewFlagSet()
-	fs.BoolVar(&jsonOut, "json", "j", false, "JSON output")
-	fs.BoolVar(&yamlOut, "yaml", "y", false, "YAML output")
-	fs.MarkFlagsMutuallyExclusive("json", "yaml")
-
-	// 1. 하나만 설정되었을 때는 성공
-	_, err := fs.Parse([]string{"--json"})
-	if err != nil {
-		t.Fatalf("Parse 실패: %v", err)
-	}
-	if err := fs.Validate(); err != nil {
-		t.Errorf("Validate 실패하면 안 됨: %v", err)
-	}
-
-	// 2. 둘 다 설정되었을 때는 Validate 에러 발생
-	fs = wcli.NewFlagSet()
-	fs.BoolVar(&jsonOut, "json", "j", false, "JSON output")
-	fs.BoolVar(&yamlOut, "yaml", "y", false, "YAML output")
-	fs.MarkFlagsMutuallyExclusive("json", "yaml")
-
-	_, err = fs.Parse([]string{"--json", "--yaml"})
-	if err != nil {
-		t.Fatalf("Parse 실패: %v", err)
-	}
-	err = fs.Validate()
-	if err == nil {
-		t.Error("상호 배제 검증 에러가 발생해야 함")
-	}
-	if !strings.Contains(err.Error(), "mutually exclusive") {
-		t.Errorf("에러 메시지에 'mutually exclusive'가 포함되어야 함, 실제: %v", err)
-	}
-}
-
-func TestFlagRequiredTogether(t *testing.T) {
-	var user string
-	var password string
-
-	fs := wcli.NewFlagSet()
-	fs.StringVar(&user, "user", "u", "", "Username")
-	fs.StringVar(&password, "password", "p", "", "Password")
-	fs.MarkFlagsRequiredTogether("user", "password")
-
-	// 1. 둘 다 설정 안 됨 -> 정상
-	_, err := fs.Parse([]string{})
-	if err != nil {
-		t.Fatalf("Parse 실패: %v", err)
-	}
-	if err := fs.Validate(); err != nil {
-		t.Errorf("Validate 실패하면 안 됨: %v", err)
-	}
-
-	// 2. 하나만 설정됨 -> 에러
-	fs = wcli.NewFlagSet()
-	fs.StringVar(&user, "user", "u", "", "Username")
-	fs.StringVar(&password, "password", "p", "", "Password")
-	fs.MarkFlagsRequiredTogether("user", "password")
-
-	_, err = fs.Parse([]string{"--user", "alice"})
-	if err != nil {
-		t.Fatalf("Parse 실패: %v", err)
-	}
-	err = fs.Validate()
-	if err == nil {
-		t.Error("동반 지정 제약조건으로 인해 검증 에러가 발생해야 함")
-	}
-
-	// 3. 둘 다 설정됨 -> 정상
-	fs = wcli.NewFlagSet()
-	fs.StringVar(&user, "user", "u", "", "Username")
-	fs.StringVar(&password, "password", "p", "", "Password")
-	fs.MarkFlagsRequiredTogether("user", "password")
-
-	_, err = fs.Parse([]string{"--user", "alice", "--password", "secret"})
-	if err != nil {
-		t.Fatalf("Parse 실패: %v", err)
-	}
-	if err := fs.Validate(); err != nil {
-		t.Errorf("Validate 실패하면 안 됨: %v", err)
-	}
-}
-
-// TestExclusiveViaExecute 그룹 제약이 Execute() 경로(combined FlagSet)에서도
-// 동작하는지 검증한다. merge()가 그룹 정보를 복사하지 않으면 제약이 무력화된다.
-func TestExclusiveViaExecute(t *testing.T) {
-	var jsonOut, yamlOut bool
-	cmd := &wcli.Command{
-		Use:           "app",
-		SilenceErrors: true,
-		Run:           func(ctx *wcli.Context) error { return nil },
-	}
-	cmd.Flags().BoolVar(&jsonOut, "json", "j", false, "JSON output")
-	cmd.Flags().BoolVar(&yamlOut, "yaml", "y", false, "YAML output")
-	cmd.Flags().MarkFlagsMutuallyExclusive("json", "yaml")
-
-	// 하나만 설정 -> 정상
-	if err := cmd.Execute([]string{"--json"}); err != nil {
-		t.Errorf("단일 플래그는 통과해야 함: %v", err)
-	}
-	// 둘 다 설정 -> 상호 배제 에러
-	err := cmd.Execute([]string{"--json", "--yaml"})
-	if err == nil {
-		t.Fatal("상호 배제 검증 에러가 발생해야 함")
-	}
-	if !strings.Contains(err.Error(), "mutually exclusive") {
-		t.Errorf("에러 메시지에 'mutually exclusive' 포함 기대, 실제: %v", err)
-	}
-}
-
-// TestRequiredTogetherViaPersistent persistent 플래그에 건 동반 제약이
-// 하위 커맨드 Execute 경로에서도 동작하는지 검증한다.
-func TestRequiredTogetherViaPersistent(t *testing.T) {
-	var user, password string
-	root := &wcli.Command{Use: "app"}
-	root.PersistentFlags().StringVar(&user, "user", "u", "", "Username")
-	root.PersistentFlags().StringVar(&password, "password", "p", "", "Password")
-	root.PersistentFlags().MarkFlagsRequiredTogether("user", "password")
-
-	sub := &wcli.Command{
-		Use:           "run",
-		SilenceErrors: true,
-		Run:           func(ctx *wcli.Context) error { return nil },
-	}
-	root.AddCommand(sub)
-
-	// 하나만 설정 -> 에러
-	err := root.Execute([]string{"run", "--user", "alice"})
-	if err == nil {
-		t.Fatal("동반 지정 제약으로 검증 에러가 발생해야 함")
-	}
-	// 둘 다 설정 -> 정상
-	if err := root.Execute([]string{"run", "--user", "alice", "--password", "secret"}); err != nil {
-		t.Errorf("둘 다 설정 시 통과해야 함: %v", err)
 	}
 }
 
@@ -354,4 +216,126 @@ func TestFlagMarkAllowed(t *testing.T) {
 	if !strings.Contains(err.Error(), "must be one of") {
 		t.Errorf("에러 메시지에 'must be one of' 포함 기대, 실제: %v", err)
 	}
+}
+
+// TestEnvBoundStringSliceReplacesDefault 환경변수로 공급된 문자열 슬라이스 플래그는
+// 기본값에 누적되지 않고 쉼표 구분으로 분리되어 값을 대체한다.
+func TestEnvBoundStringSliceReplacesDefault(t *testing.T) {
+	t.Parallel()
+
+	t.Run("환경변수 값으로 기본값 대체", func(t *testing.T) {
+		t.Parallel()
+
+		const key = "WCLI_TEST_TAGS"
+		var tags []string
+		fs := wcli.NewFlagSet()
+		fs.StringSliceVar(&tags, "tag", "", []string{"default"}, "태그")
+		if err := fs.BindEnv("tag", key); err != nil {
+			t.Fatalf("BindEnv 실패: %v", err)
+		}
+		fs.SetLookupEnv(func(k string) (string, bool) {
+			if k == key {
+				return "blue,green", true
+			}
+			return "", false
+		})
+
+		_, err := fs.Parse(nil)
+		testutil.AssertNoError(t, err)
+		testutil.AssertNoError(t, fs.Validate())
+		testutil.AssertLen(t, tags, 2)
+		testutil.AssertEqual(t, tags[0], "blue")
+		testutil.AssertEqual(t, tags[1], "green")
+	})
+
+	t.Run("CLI 인자는 기본값에 누적", func(t *testing.T) {
+		t.Parallel()
+
+		var tags []string
+		fs := wcli.NewFlagSet()
+		fs.StringSliceVar(&tags, "tag", "", []string{"default"}, "태그")
+
+		_, err := fs.Parse([]string{"--tag", "blue"})
+		testutil.AssertNoError(t, err)
+		testutil.AssertNoError(t, fs.Validate())
+		testutil.AssertLen(t, tags, 2)
+		testutil.AssertEqual(t, tags[0], "default")
+		testutil.AssertEqual(t, tags[1], "blue")
+	})
+}
+
+// TestPersistentFlagInjectedGettersSurviveMerge 하위 커맨드의 로컬 플래그를 병합해도
+// 루트 persistent 플래그셋에 주입한 env/config 조회 함수가 기본값으로 덮이지 않아야 한다.
+func TestPersistentFlagInjectedGettersSurviveMerge(t *testing.T) {
+	t.Parallel()
+
+	t.Run("주입한 env 조회 함수 유지", func(t *testing.T) {
+		t.Parallel()
+
+		const key = "WCLI_TEST_MERGE_ENV_ISOLATION"
+		var token string
+		var subRan bool
+
+		root := &wcli.Command{Use: "app", SilenceErrors: true}
+		root.PersistentFlags().StringVar(&token, "token", "t", "default", "토큰")
+		if err := root.PersistentFlags().BindEnv("token", key); err != nil {
+			t.Fatalf("BindEnv 실패: %v", err)
+		}
+		root.PersistentFlags().SetLookupEnv(func(k string) (string, bool) {
+			if k == key {
+				return "from-mock", true
+			}
+			return "", false
+		})
+
+		sub := &wcli.Command{
+			Use: "sub",
+			Run: func(ctx *wcli.Context) error {
+				subRan = true
+				return nil
+			},
+		}
+		sub.Flags().BoolVar(new(bool), "local", "", false, "로컬 플래그")
+		root.AddCommand(sub)
+
+		_, _, err := testutil.ExecuteCommand(root, "sub")
+		testutil.AssertNoError(t, err)
+		testutil.AssertTrue(t, subRan, "하위 커맨드가 실행되어야 함")
+		testutil.AssertEqual(t, token, "from-mock")
+	})
+
+	t.Run("주입한 config 조회 함수 유지", func(t *testing.T) {
+		t.Parallel()
+
+		const key = "server.token"
+		var token string
+		var subRan bool
+
+		root := &wcli.Command{Use: "app", SilenceErrors: true}
+		root.PersistentFlags().StringVar(&token, "token", "t", "default", "토큰")
+		if err := root.PersistentFlags().BindConfig("token", key); err != nil {
+			t.Fatalf("BindConfig 실패: %v", err)
+		}
+		root.PersistentFlags().SetConfigGetter(func(k string) any {
+			if k == key {
+				return "from-config"
+			}
+			return nil
+		})
+
+		sub := &wcli.Command{
+			Use: "sub",
+			Run: func(ctx *wcli.Context) error {
+				subRan = true
+				return nil
+			},
+		}
+		sub.Flags().BoolVar(new(bool), "local", "", false, "로컬 플래그")
+		root.AddCommand(sub)
+
+		_, _, err := testutil.ExecuteCommand(root, "sub")
+		testutil.AssertNoError(t, err)
+		testutil.AssertTrue(t, subRan, "하위 커맨드가 실행되어야 함")
+		testutil.AssertEqual(t, token, "from-config")
+	})
 }

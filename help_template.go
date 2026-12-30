@@ -21,7 +21,7 @@ const DefaultHelpTemplate = `{{if .Long}}{{.Long}}{{else}}{{.Short}}{{end}}
 {{if .Aliases}}[bold][yellow]Aliases:[/yellow][/bold]
   {{.Name}}, {{join .Aliases ", "}}
 {{end}}
-{{if .HasSubCommands}}[bold][yellow]Available Commands:[/yellow][/bold]
+{{if .SubCommands}}[bold][yellow]Available Commands:[/yellow][/bold]
 {{range .SubCommands}}  [cyan]{{.Name | pad .MaxNameLen}}[/cyan]   {{.Short}}{{if .Aliases}} ({{join .Aliases ", "}}){{end}}
 {{end}}
 {{end}}
