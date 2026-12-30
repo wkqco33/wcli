@@ -381,3 +381,57 @@ func TestRunDoctor_OkWithValidProject(t *testing.T) {
 		}
 	}
 }
+
+// TestBuildInitCmd_RelativeLibPathNormalized 상대 경로 --lib-path가 go.mod replace 규칙(./ 또는 ../ 접두)을
+// 만족하도록 정규화되는지 검증한다. Go는 버전 없는 replace 경로가 ./ 또는 ../ 로 시작하지 않으면 거부한다.
+func TestBuildInitCmd_RelativeLibPathNormalized(t *testing.T) {
+	tests := []struct {
+		name    string
+		libPath string
+		want    string
+	}{
+		{name: "접두 없는 단일 디렉토리", libPath: "wcli", want: "=> ./wcli"},
+		{name: "접두 없는 중첩 경로", libPath: "libs/wcli", want: "=> ./libs/wcli"},
+		{name: "이미 ./ 접두가 있는 경로", libPath: "./wcli", want: "=> ./wcli"},
+		{name: "상위 디렉토리 상대 경로", libPath: "../ext/wcli", want: "=> ../ext/wcli"},
+		{name: "백슬래시 구분자 상대 경로", libPath: `libs\wcli`, want: "=> ./libs/wcli"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, cleanup := setupTmpDir(t)
+			defer cleanup()
+
+			if err := buildInitCmd().Execute([]string{"--lib-path", tt.libPath, "myorg/myapp"}); err != nil {
+				t.Fatalf("init 실행 실패: %v", err)
+			}
+			goModContent, err := os.ReadFile("go.mod")
+			if err != nil {
+				t.Fatalf("go.mod 읽기 실패: %v", err)
+			}
+			if !strings.Contains(string(goModContent), tt.want) {
+				t.Fatalf("상대 경로 lib-path는 %q로 정규화되어야 함: %q", tt.want, string(goModContent))
+			}
+		})
+	}
+}
+
+// TestBuildInitCmd_DotLibPathNormalized --lib-path "."도 go.mod replace 규칙을 만족하도록 정규화되어야 합니다.
+func TestBuildInitCmd_DotLibPathNormalized(t *testing.T) {
+	_, cleanup := setupTmpDir(t)
+	defer cleanup()
+
+	if err := buildInitCmd().Execute([]string{"--lib-path", ".", "myorg/myapp"}); err != nil {
+		t.Fatalf("init 실행 실패: %v", err)
+	}
+	goModContent, err := os.ReadFile("go.mod")
+	if err != nil {
+		t.Fatalf("go.mod 읽기 실패: %v", err)
+	}
+	if !strings.Contains(string(goModContent), "=> .") {
+		t.Fatalf("현재 디렉토리 replace 경로가 생성되어야 함: %q", string(goModContent))
+	}
+	if strings.Contains(string(goModContent), "=> .\n") {
+		t.Fatalf("replace 경로는 ./ 접두를 가져야 함: %q", string(goModContent))
+	}
+}

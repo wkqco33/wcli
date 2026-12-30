@@ -107,6 +107,15 @@ func buildInitCmd() *wcli.Command {
 				resolvedPath = "./" + filepath.ToSlash(rel)
 			}
 
+			// 상대 경로도 go.mod replace 규칙(./ 또는 ../ 접두 + 슬래시 구분자)을 만족하도록 정규화
+			if !filepath.IsAbs(resolvedPath) {
+				p := filepath.ToSlash(strings.ReplaceAll(resolvedPath, "\\", "/"))
+				if !strings.HasPrefix(p, "./") && !strings.HasPrefix(p, "../") {
+					p = "./" + p
+				}
+				resolvedPath = p
+			}
+
 			rich.Println("[cyan]프로젝트 초기화 중...[/cyan] (모듈명: %s, 앱명: %s)", modName, appName)
 
 			data := initData{
